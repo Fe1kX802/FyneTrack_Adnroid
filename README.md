@@ -35,11 +35,18 @@
 
 ## Настройки приложения
 
-- Application ID: `com.ife1kx.fynetrack`
+- Namespace: `com.ife1kx.fynetrack`
+- Application ID: `ru.ife1kx.fynetrack`
 - Version: `2.0.9` (`versionCode = 20900`)
 - UI: Jetpack Compose Material 3
 - Хранение: SharedPreferences + JSON
 - Напоминания: AlarmManager + NotificationCompat
 
+## Структура репозитория
 
-В архиве пока отсутствует `gradle-wrapper.jar`, поэтому команды `./gradlew ...` не работают. Для CLI/CI-сборки нужно восстановить Gradle Wrapper через Gradle 9.3.1. Android Studio может выполнять задачи через настроенную локальную Gradle distribution.
+- `app/src/main` — исходный код, манифест и ресурсы приложения.
+- `app/src/test` — unit-тесты.
+- `docs` — заметки о переносе, аудит релиза и документы по конфиденциальности.
+- `gradle` — каталог версий и конфигурация Gradle Wrapper.
+
+В репозитории не хранятся локальные настройки Android SDK, кэши, результаты сборки и готовые APK/AAB. Gradle Wrapper JAR в текущем исходном проекте отсутствует; для CLI-сборки его нужно восстановить, либо использовать Gradle, настроенный в Android Studio.
