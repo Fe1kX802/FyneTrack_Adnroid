@@ -4,7 +4,7 @@
 
 ## Что проверено в исходниках
 
-- `applicationId`: `com.ife1kx.fynetrack`; пакет не менялся относительно Android 2.0.8. Уникальность нужно подтвердить в RuStore Console.
+- `applicationId`: `ru.ife1kx.fynetrack` согласно текущему `app/build.gradle.kts`; `namespace` отдельно равен `com.ife1kx.fynetrack`. Старое значение `com.ife1kx.fynetrack` в предыдущей редакции этого аудита было ошибочным. Перед публикацией обязательно сверить фактический applicationId с RuStore Console и существующей карточкой; не менять идентификатор без плана.
 - `versionName`: `2.0.9`; `versionCode`: `20900`.
 - `minSdk`: 26 (Android 8.0); `targetSdk` и `compileSdk`: 37.
 - Зафиксированный toolchain: AGP 9.1.1 + Gradle 9.3.1 + Kotlin 2.4.21. Эти версии соответствуют официальным матрицам совместимости и поддерживают API 37; это проверка конфигурации, а не результат полной сборки.
