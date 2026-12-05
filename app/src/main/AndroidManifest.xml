@@ -1,0 +1,35 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@drawable/ic_launcher"
+        android:label="FyneTrack"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.FyneTrack"
+        android:usesCleartextTraffic="false">
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity-alias android:name=".LauncherOrange" android:targetActivity=".MainActivity" android:enabled="true" android:exported="true" android:icon="@drawable/app_icon_orange" android:label="FyneTrack">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherBlue" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/app_icon_blue" android:label="FyneTrack"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+        <activity-alias android:name=".LauncherPurple" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/app_icon_purple" android:label="FyneTrack"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+        <activity-alias android:name=".LauncherGreen" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/app_icon_green" android:label="FyneTrack"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+        <activity-alias android:name=".LauncherPink" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/app_icon_pink" android:label="FyneTrack"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+        <activity-alias android:name=".LauncherCyan" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/app_icon_cyan" android:label="FyneTrack"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+        <activity-alias android:name=".LauncherLight" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/app_icon_light" android:label="FyneTrack"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+        <activity-alias android:name=".LauncherDark" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true" android:icon="@drawable/app_icon_dark" android:label="FyneTrack"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+
+        <receiver android:name=".PaymentAlarmReceiver" android:enabled="true" android:exported="false" />
+        <receiver android:name=".BootReceiver" android:enabled="true" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter>
+        </receiver>
+    </application>
+</manifest>

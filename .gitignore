@@ -1,0 +1,11 @@
+# Gradle / Android Studio
+.gradle/
+build/
+**/build/
+.idea/
+*.iml
+local.properties
+.DS_Store
+
+# Optional native inference sources
+libs/llama.kt/
