@@ -9,3 +9,4 @@
 - Добавлены `PROJECT_CONTEXT.md` и правила ведения changelog.
 - Уточнены Namespace и Application ID в README по Gradle-конфигурации.
 - Добавлен корневой `.editorconfig` для единых правил форматирования.
+- Уточнено устройство сборочных скриптов: это bootstrap-скрипты Gradle 9.3.1, которым не требуется `gradle-wrapper.jar`.
