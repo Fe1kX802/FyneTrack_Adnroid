@@ -1,11 +1,24 @@
-# Gradle / Android Studio
+# Gradle
 .gradle/
-build/
+**/.gradle/
 **/build/
+.gradle-cache/
+
+# Android Studio / IntelliJ
 .idea/
 *.iml
+
+# Kotlin
+.kotlin/
+
+# Local machine configuration
 local.properties
 .DS_Store
+
+# Generated Android packages and release outputs
+app/release/
+*.apk
+*.aab
 
 # Optional native inference sources
 libs/llama.kt/
