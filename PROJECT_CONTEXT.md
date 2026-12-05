@@ -52,7 +52,7 @@
 5. Проверить приложение на эмуляторе и физическом устройстве.
 6. Для магазина собрать подписанный APK/AAB собственным release keystore.
 
-Важно: в текущем дереве отсутствует `gradle/wrapper/gradle-wrapper.jar`. Скрипты `gradlew` и `gradlew.bat` присутствуют, но без wrapper JAR CLI-вызов Gradle Wrapper не заработает. Не добавлять keystore, пароли, `local.properties`, APK/AAB и каталоги сборки в Git.
+В проекте используются собственные bootstrap-скрипты `gradlew` и `gradlew.bat`, а не стандартный Gradle Wrapper. Они самостоятельно скачивают Gradle 9.3.1 и запускают его напрямую, поэтому `gradle-wrapper.jar` не требуется. macOS/Linux-скрипт требует `curl` или `wget` и `unzip`; Windows-скрипт использует PowerShell. Версия Gradle продублирована в обоих скриптах и `gradle/wrapper/gradle-wrapper.properties` — при обновлении нужно синхронизировать все три значения. Не добавлять keystore, пароли, `local.properties`, APK/AAB и каталоги сборки в Git.
 
 ## Known inconsistencies / follow-up
 
