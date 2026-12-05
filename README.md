@@ -36,8 +36,8 @@ macOS/Linux:
 Windows:
 
 ```powershell
-.\\gradlew.bat assembleDebug
-.\\gradlew.bat testDebugUnitTest
+.\gradlew.bat assembleDebug
+.\gradlew.bat testDebugUnitTest
 ```
 
 При первом запуске нужен интернет. На macOS/Linux требуются `curl` или `wget` и `unzip`; Windows использует PowerShell.
