@@ -8,12 +8,12 @@
 - Main branch: `main`
 - Current source version: `2.0.9` (`versionCode = 20900`)
 - Namespace: `com.ife1kx.fynetrack`
-- Application ID из `app/build.gradle.kts`: `ru.ife1kx.fynetrack`
+- Application ID: `ru.ife1kx.fynetrack`
 - minSdk: 26; compileSdk/targetSdk: 37
 - Java compatibility: 17
 - Android Gradle Plugin: 9.1.1
 - Kotlin: 2.4.21
-- Gradle distribution в wrapper properties: 9.3.1
+- Gradle distribution: 9.3.1
 
 ## Architecture and files
 
@@ -43,16 +43,31 @@
 - Release keystore не хранится в репозитории.
 - Политика конфиденциальности остаётся черновиком; перед публикацией нужна публичная HTTPS-страница и ссылка в карточке/приложении.
 
+## Build system
+
+Проект использует Gradle 9.3.1, Android Gradle Plugin 9.1.1 и Kotlin 2.4.21.
+
+В репозитории есть собственные bootstrap-скрипты `gradlew` и `gradlew.bat`. Это **не стандартный Gradle Wrapper**: скрипты сами скачивают архив Gradle 9.3.1 и запускают его. Поэтому `gradle-wrapper.jar` здесь не требуется.
+
+- macOS/Linux: `./gradlew assembleDebug` (скрипт должен иметь executable bit) или `sh ./gradlew assembleDebug`.
+- Windows: `gradlew.bat assembleDebug`.
+- Unit-тесты: `./gradlew testDebugUnitTest` или соответствующая команда для Windows.
+- Скрипт macOS/Linux требует `curl` или `wget`, а также `unzip`.
+- Windows-скрипт использует PowerShell `Invoke-WebRequest` и `Expand-Archive`.
+- При первом запуске скачивается дистрибутив Gradle; требуется интернет. Дальше используется локальный кэш в `~/.gradle/fyne-track-wrapper` (Windows: `%USERPROFILE%\.gradle\fyne-track-wrapper`).
+
+Версия Gradle прописана отдельно в `gradlew`, `gradlew.bat` и `gradle/wrapper/gradle-wrapper.properties`. При обновлении Gradle все три значения нужно синхронизировать. Android Studio может использовать distribution URL из properties при Gradle Sync.
+
 ## Build and verification
 
-1. Открыть проект в Android Studio.
+1. Открыть папку проекта в Android Studio.
 2. Установить Android SDK Platform 37 и JDK 17+.
 3. Выполнить Gradle Sync.
 4. Запустить `testDebugUnitTest`.
 5. Проверить приложение на эмуляторе и физическом устройстве.
 6. Для магазина собрать подписанный APK/AAB собственным release keystore.
 
-Важно: в текущем дереве отсутствует `gradle/wrapper/gradle-wrapper.jar`. Скрипты `gradlew` и `gradlew.bat` присутствуют, но без wrapper JAR CLI-вызов Gradle Wrapper не заработает. Не добавлять keystore, пароли, `local.properties`, APK/AAB и каталоги сборки в Git.
+Полная Gradle-сборка и тестирование на физическом устройстве в рамках repository maintenance не выполнялись.
 
 ## Known inconsistencies / follow-up
 
