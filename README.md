@@ -24,12 +24,35 @@
 
 ## Сборка
 
-1. Открыть папку проекта в Android Studio.
-2. Установить Android SDK Platform 37 и использовать JDK 17 или новее.
-3. Выполнить Gradle Sync.
-4. Запустить `testDebugUnitTest` через окно Gradle → app → Tasks → verification.
-5. Проверить приложение на эмуляторе и физическом устройстве.
-6. Создать подписанную release-сборку APK или AAB.
+Сборочные скрипты `gradlew` и `gradlew.bat` в этом репозитории — облегчённые bootstrap-скрипты, которые скачивают Gradle 9.3.1 и запускают его напрямую. Это не стандартный Wrapper, поэтому файл `gradle-wrapper.jar` им не нужен.
+
+macOS/Linux:
+
+```bash
+./gradlew assembleDebug
+./gradlew testDebugUnitTest
+```
+
+Если у скрипта нет права на выполнение, можно запустить так:
+
+```bash
+sh ./gradlew assembleDebug
+```
+
+Windows:
+
+```powershell
+.\gradlew.bat assembleDebug
+.\gradlew.bat testDebugUnitTest
+```
+
+При первом запуске нужен интернет для загрузки Gradle. На macOS/Linux нужны `curl` или `wget` и `unzip`; на Windows используется PowerShell.
+
+1. Установить Android SDK Platform 37 и JDK 17 или новее.
+2. Открыть папку проекта в Android Studio и выполнить Gradle Sync.
+3. Запустить unit-тесты.
+4. Проверить приложение на эмуляторе и физическом устройстве.
+5. Создать подписанную release-сборку APK или AAB.
 
 `minSdk = 26` (Android 8.0), `targetSdk = 37`, `compileSdk = 37`.
 
@@ -47,6 +70,6 @@
 - `app/src/main` — исходный код, манифест и ресурсы приложения.
 - `app/src/test` — unit-тесты.
 - `docs` — заметки о переносе, аудит релиза и документы по конфиденциальности.
-- `gradle` — каталог версий и конфигурация Gradle Wrapper.
+- `gradle` — каталог версий и конфигурация Gradle distribution.
 
-В репозитории не хранятся локальные настройки Android SDK, кэши, результаты сборки и готовые APK/AAB. Gradle Wrapper JAR в текущем исходном проекте отсутствует; для CLI-сборки его нужно восстановить, либо использовать Gradle, настроенный в Android Studio.
+В репозитории не хранятся локальные настройки Android SDK, кэши, результаты сборки и готовые APK/AAB.
