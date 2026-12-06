@@ -11,8 +11,8 @@ android {
         applicationId = "ru.ife1kx.fynetrack"
         minSdk = 26
         targetSdk = 37
-        versionCode = 21000
-        versionName = "2.1.0"
+        versionCode = 22000
+        versionName = "2.2.0"
     }
 
     buildFeatures { compose = true; buildConfig = true }
