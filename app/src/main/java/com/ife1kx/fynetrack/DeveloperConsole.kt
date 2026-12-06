@@ -2,6 +2,8 @@ package com.ife1kx.fynetrack
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Debug
@@ -24,9 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -93,7 +93,7 @@ object DeveloperConsole {
 @Composable
 fun DeveloperModeScreen(store: FyneStore, onBack: () -> Unit) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     val accent = MaterialTheme.colorScheme.primary
     val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
     val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
@@ -157,7 +157,7 @@ Internet permission: ${if (context.packageManager.checkPermission(android.Manife
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {
                 val text = snapshot + "\n\nConsole:\n" + DeveloperConsole.exportText()
-                clipboard.setText(AnnotatedString(text))
+                clipboard.setPrimaryClip(ClipData.newPlainText("FyneTrack diagnostics", text))
             }, modifier = Modifier.weight(1f)) { Text("Скопировать консоль") }
             OutlinedButton(onClick = { DeveloperConsole.clear() }, shape = RoundedCornerShape(14.dp)) { Text("Очистить") }
         }
