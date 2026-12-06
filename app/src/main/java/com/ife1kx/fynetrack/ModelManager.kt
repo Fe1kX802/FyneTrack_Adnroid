@@ -29,13 +29,15 @@ class ModelManager(context: Context) {
     fun currentState(): ModelState = if (modelFile.exists()) ModelState.Checking else ModelState.NotDownloaded
 
     suspend fun verifyExisting(): ModelState = withContext(Dispatchers.IO) {
+        DeveloperConsole.record("INFO", "Qwen", "Checking local model file")
         if (!modelFile.exists()) return@withContext ModelState.NotDownloaded
         if (modelFile.length() != expectedBytes) {
             modelFile.delete()
             return@withContext ModelState.NotDownloaded
         }
         val digest = calculateSha256(modelFile)
-        if (digest.equals(expectedSha256, true)) ModelState.Ready else {
+        if (digest.equals(expectedSha256, true)) { DeveloperConsole.record("INFO", "Qwen", "Local model SHA-256 verified"); ModelState.Ready } else {
+            DeveloperConsole.record("ERROR", "Qwen", "Local model SHA-256 mismatch; invalid file removed")
             modelFile.delete()
             ModelState.NotDownloaded
         }
@@ -43,16 +45,19 @@ class ModelManager(context: Context) {
 
     fun cancel() {
         cancelled = true
+        DeveloperConsole.record("INFO", "Qwen", "Model download cancellation requested")
     }
 
     fun delete() {
         cancelled = true
+        DeveloperConsole.record("INFO", "Qwen", "Local model deletion requested")
         runCatching { modelFile.delete() }
         runCatching { File(modelFile.parentFile, "${modelFile.name}.part").delete() }
     }
 
     suspend fun download(onProgress: (ModelState) -> Unit) = withContext(Dispatchers.IO) {
         cancelled = false
+        DeveloperConsole.record("INFO", "Qwen", "Model download started")
         modelFile.parentFile?.mkdirs()
         val temp = File(modelFile.parentFile, "${modelFile.name}.part")
         var connection: HttpURLConnection? = null
@@ -97,11 +102,14 @@ class ModelManager(context: Context) {
                 temp.copyTo(modelFile, overwrite = true)
                 temp.delete()
             }
+            DeveloperConsole.record("INFO", "Qwen", "Model download completed and SHA-256 verified")
             withContext(Dispatchers.Main) { onProgress(ModelState.Ready) }
         } catch (e: InterruptedException) {
+            DeveloperConsole.record("INFO", "Qwen", "Model download cancelled")
             temp.delete()
             withContext(Dispatchers.Main) { onProgress(ModelState.NotDownloaded) }
         } catch (e: Exception) {
+            DeveloperConsole.record("ERROR", "Qwen", "Model download failed (${e::class.java.simpleName})")
             temp.delete()
             withContext(Dispatchers.Main) {
                 onProgress(ModelState.Failed(e.message ?: "Не удалось загрузить модель"))
