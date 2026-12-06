@@ -35,6 +35,7 @@ class FyneStore(context: Context) {
         persistExpenses(if (isActual) "FyneTrack.actualExpenses.v1" else "FyneTrack.expenses.v1", if (isActual) actualExpenses else expenses)
     }
     fun updateSettings(updated: AppSettings) {
+        if (settings.developerModeEnabled != updated.developerModeEnabled) DeveloperConsole.record("INFO", "DeveloperMode", if (updated.developerModeEnabled) "Developer mode enabled" else "Developer mode disabled")
         settings = updated.copy(notificationDays = updated.notificationDays.coerceIn(1, 21), categories = updated.categories.ifEmpty { ExpenseCategory.DEFAULT })
         prefs.edit().putString("FyneTrack.settings.v1", JSONObject().apply {
             put("gradientPreset", settings.gradientPreset.name.lowercase())
@@ -58,6 +59,7 @@ class FyneStore(context: Context) {
             // Keep a recovery copy instead of silently overwriting unreadable user data later.
             prefs.edit().putString("$key.recovery_backup", raw).apply()
             Log.e("FyneTrack", "Не удалось прочитать $key. Исходные данные сохранены в recovery_backup.", e)
+            DeveloperConsole.record("ERROR", "Storage", "Failed to decode $key; recovery backup created (${e::class.java.simpleName})")
             return emptyList()
         }
 
@@ -94,6 +96,7 @@ class FyneStore(context: Context) {
             parsed.onSuccess(loaded::add).onFailure {
                 damagedRows.put(rawRow)
                 Log.e("FyneTrack", "Пропущена повреждённая запись $i в $key; остальные записи загружены.", it)
+                DeveloperConsole.record("WARN", "Storage", "Skipped malformed expense row $i in $key (${it::class.java.simpleName})")
             }
         }
         if (damagedRows.length() > 0) {
@@ -141,7 +144,7 @@ class FyneStore(context: Context) {
                 categories = categories.ifEmpty { ExpenseCategory.DEFAULT },
                 developerModeEnabled = o.optBoolean("developerModeEnabled", false)
             )
-        } catch (e: Exception) { Log.e("FyneTrack", "Не удалось прочитать настройки. Исходные данные оставлены нетронутыми.", e); AppSettings() }
+        } catch (e: Exception) { Log.e("FyneTrack", "Не удалось прочитать настройки. Исходные данные оставлены нетронутыми.", e); DeveloperConsole.record("ERROR", "Storage", "Settings decode failed; defaults used (${e::class.java.simpleName})"); AppSettings() }
     }
     private inline fun <reified T : Enum<T>> enumValue(value: String, fallback: T): T = enumValues<T>().firstOrNull { it.name.replace("_", "").equals(value.replace("_", ""), true) } ?: fallback
 }
