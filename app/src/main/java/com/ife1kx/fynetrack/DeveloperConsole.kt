@@ -110,6 +110,7 @@ fun DeveloperModeScreen(store: FyneStore, onBack: () -> Unit) {
     val qwenRuntime = runCatching { LocalQwenEngine.isAvailable() }.getOrDefault(false)
     val totalDisk = stat.totalBytes
     val freeDisk = stat.availableBytes
+    val display = context.resources.displayMetrics
     val snapshot = """
 FyneTrack diagnostic snapshot
 App: $version ($build)
@@ -117,6 +118,10 @@ Flavor: ${BuildConfig.FLAVOR}
 Package: ${context.packageName}
 Device: ${Build.MANUFACTURER} ${Build.MODEL}
 Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})
+Min SDK: ${context.applicationInfo.minSdkVersion}
+Target SDK: ${context.applicationInfo.targetSdkVersion}
+Build fingerprint: ${Build.FINGERPRINT}
+Display: ${display.widthPixels}x${display.heightPixels} @ ${display.densityDpi} dpi
 ABI: ${Build.SUPPORTED_ABIS.joinToString()}
 Locale: ${Locale.getDefault().toLanguageTag()}
 Timezone: ${ZoneId.systemDefault().id}
