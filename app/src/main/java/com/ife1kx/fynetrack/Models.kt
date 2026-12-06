@@ -53,7 +53,8 @@ data class AppSettings(
     val theme: AppTheme = AppTheme.AUTOMATIC,
     val currency: String = "RUB",
     val swipesEnabled: Boolean = true,
-    val categories: List<ExpenseCategory> = ExpenseCategory.DEFAULT
+    val categories: List<ExpenseCategory> = ExpenseCategory.DEFAULT,
+    val developerModeEnabled: Boolean = false
 )
 
 object CurrencyInfo {
