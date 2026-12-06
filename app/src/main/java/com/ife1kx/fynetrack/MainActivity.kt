@@ -970,7 +970,7 @@ private fun ReportScreen(store: FyneStore, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val manager = remember { ModelManager(context) }
-    val engineAvailable = remember { LocalQwenEngine.isAvailable() }
+    val engineAvailable = remember { LocalQwenEngine.isSupportedDevice() && LocalQwenEngine.isAvailable() }
     val stats = remember(store.expenses, store.actualExpenses, month) { ReportStatistics.calculate(store.expenses, store.actualExpenses, month) }
     LaunchedEffect(engineAvailable) { if (engineAvailable) modelState = manager.verifyExisting() }
     LaunchedEffect(month, store.settings.currency) { generatedReport = null; errorText = null }
