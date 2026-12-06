@@ -102,6 +102,7 @@ class MainActivity : ComponentActivity() {
             }
             LaunchedEffect(store.settings, store.expenses) {
                 FyneNotifications.refresh(applicationContext, store.expenses, store.settings)
+                DeveloperConsole.record("INFO", "Notifications", "Reminder schedule refreshed")
             }
             FyneTheme(store.settings.theme) { FyneTrackApp(store, requestPermission) }
         }
@@ -117,6 +118,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (::appStore.isInitialized) DeveloperConsole.record("INFO", "Lifecycle", "Application resumed")
         if (Build.VERSION.SDK_INT >= 33 && ::appStore.isInitialized &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
             appStore.settings.notificationsEnabled
@@ -988,7 +990,10 @@ private fun ReportScreen(store: FyneStore, onBack: () -> Unit) {
     val manager = remember { ModelManager(context) }
     val engineAvailable = remember { LocalQwenEngine.isSupportedDevice() && LocalQwenEngine.isAvailable() }
     val stats = remember(store.expenses, store.actualExpenses, month) { ReportStatistics.calculate(store.expenses, store.actualExpenses, month) }
-    LaunchedEffect(engineAvailable) { if (engineAvailable) modelState = manager.verifyExisting() }
+    LaunchedEffect(engineAvailable) {
+        DeveloperConsole.record("INFO", "Qwen", if (engineAvailable) "Native runtime available on this device" else "Native runtime unavailable on this device")
+        if (engineAvailable) modelState = manager.verifyExisting()
+    }
     LaunchedEffect(month, store.settings.currency) { generatedReport = null; errorText = null }
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -1015,7 +1020,7 @@ private fun ReportScreen(store: FyneStore, onBack: () -> Unit) {
                             ModelState.Checking -> Text("Проверяю модель…", fontSize = 12.sp)
                             ModelState.NotDownloaded -> {
                                 Text("Для первого AI-отчёта нужно скачать Qwen3-0.6B Q8_0 (примерно 639 МБ).", fontSize = 11.sp)
-                                Button(onClick = { scope.launch { manager.download { newState -> modelState = newState } } }, colors = ButtonDefaults.buttonColors(containerColor = accent), modifier = Modifier.fillMaxWidth()) { Text("Скачать модель · 639 МБ") }
+                                Button(onClick = { scope.launch { manager.download { newState -> modelState = newState; if (newState !is ModelState.Downloading) DeveloperConsole.record("INFO", "Qwen", "Model state: ${newState::class.simpleName}") } } }, colors = ButtonDefaults.buttonColors(containerColor = accent), modifier = Modifier.fillMaxWidth()) { Text("Скачать модель · 639 МБ") }
                             }
                             is ModelState.Downloading -> {
                                 Text("Скачиваю Qwen… ${ (state.progress * 100).toInt() }%", fontSize = 12.sp)
@@ -1029,10 +1034,12 @@ private fun ReportScreen(store: FyneStore, onBack: () -> Unit) {
                                     scope.launch {
                                         generating = true; errorText = null
                                         try {
+                                            DeveloperConsole.record("INFO", "Qwen", "Report inference started")
                                             val engine = LocalQwenEngine()
                                             val raw = engine.generate(manager.localModelPath, FinancialReportBuilder.makePrompt(context, stats, store.settings.currency))
                                             generatedReport = FinancialReportBuilder.validate(raw, stats, store.settings.currency)
-                                        } catch (e: Exception) { errorText = e.message ?: "Не удалось сгенерировать отчёт" }
+                                            DeveloperConsole.record("INFO", "Qwen", "Report inference completed")
+                                        } catch (e: Exception) { DeveloperConsole.record("ERROR", "Qwen", "Report inference failed (${e::class.java.simpleName})"); errorText = e.message ?: "Не удалось сгенерировать отчёт" }
                                         generating = false
                                     }
                                 }, enabled = !generating, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = accent)) {
@@ -1041,7 +1048,7 @@ private fun ReportScreen(store: FyneStore, onBack: () -> Unit) {
                             }
                             is ModelState.Failed -> {
                                 Text(state.message, color = Color(0xFFD45C57), fontSize = 11.sp)
-                                Button(onClick = { scope.launch { manager.download { newState -> modelState = newState } } }, colors = ButtonDefaults.buttonColors(containerColor = accent)) { Text("Повторить") }
+                                Button(onClick = { scope.launch { manager.download { newState -> modelState = newState; if (newState !is ModelState.Downloading) DeveloperConsole.record("INFO", "Qwen", "Model state: ${newState::class.simpleName}") } } }, colors = ButtonDefaults.buttonColors(containerColor = accent)) { Text("Повторить") }
                             }
                         }
                         errorText?.let { Text(it, color = Color(0xFFD45C57), fontSize = 11.sp) }
