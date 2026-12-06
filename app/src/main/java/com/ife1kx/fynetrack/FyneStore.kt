@@ -17,17 +17,26 @@ class FyneStore(context: Context) {
     // Premium is enabled for every user in this build.
     val hasPremiumAccess: Boolean get() = true
 
+    init {
+        DeveloperConsole.initialize(context)
+        DeveloperConsole.record("INFO", "Storage", "Store initialized; expectedCount=${expenses.size}, actualCount=${actualExpenses.size}")
+    }
+
     fun addOrUpdate(expense: Expense, isActual: Boolean = false) {
+        DeveloperConsole.record("INFO", "Expenses", if (isActual) "Actual expense saved" else "Expected expense saved")
         if (isActual) actualExpenses = (actualExpenses.filterNot { it.id == expense.id } + expense)
         else expenses = (expenses.filterNot { it.id == expense.id } + expense)
         persistExpenses(if (isActual) "FyneTrack.actualExpenses.v1" else "FyneTrack.expenses.v1", if (isActual) actualExpenses else expenses)
     }
     fun delete(expense: Expense, isActual: Boolean = false) {
+        DeveloperConsole.record("INFO", "Expenses", if (isActual) "Actual expense deleted" else "Expected expense deleted")
         if (isActual) actualExpenses = actualExpenses.filterNot { it.id == expense.id }
         else expenses = expenses.filterNot { it.id == expense.id }
         persistExpenses(if (isActual) "FyneTrack.actualExpenses.v1" else "FyneTrack.expenses.v1", if (isActual) actualExpenses else expenses)
     }
     fun updateSettings(updated: AppSettings) {
+        DeveloperConsole.record("INFO", "Settings", "Application settings updated")
+        if (settings.developerModeEnabled != updated.developerModeEnabled) DeveloperConsole.record("INFO", "DeveloperMode", if (updated.developerModeEnabled) "Developer mode enabled" else "Developer mode disabled")
         settings = updated.copy(notificationDays = updated.notificationDays.coerceIn(1, 21), categories = updated.categories.ifEmpty { ExpenseCategory.DEFAULT })
         prefs.edit().putString("FyneTrack.settings.v1", JSONObject().apply {
             put("gradientPreset", settings.gradientPreset.name.lowercase())
@@ -38,6 +47,7 @@ class FyneStore(context: Context) {
             put("theme", settings.theme.name.lowercase())
             put("currency", settings.currency)
             put("swipesEnabled", settings.swipesEnabled)
+            put("developerModeEnabled", settings.developerModeEnabled)
             put("categories", JSONArray().apply { settings.categories.forEach { put(JSONObject().put("id", it.id).put("title", it.title).put("symbol", it.symbol)) } })
         }.toString()).apply()
     }
@@ -50,6 +60,7 @@ class FyneStore(context: Context) {
             // Keep a recovery copy instead of silently overwriting unreadable user data later.
             prefs.edit().putString("$key.recovery_backup", raw).apply()
             Log.e("FyneTrack", "Не удалось прочитать $key. Исходные данные сохранены в recovery_backup.", e)
+            DeveloperConsole.record("ERROR", "Storage", "Failed to decode $key; recovery backup created (${e::class.java.simpleName})")
             return emptyList()
         }
 
@@ -86,6 +97,7 @@ class FyneStore(context: Context) {
             parsed.onSuccess(loaded::add).onFailure {
                 damagedRows.put(rawRow)
                 Log.e("FyneTrack", "Пропущена повреждённая запись $i в $key; остальные записи загружены.", it)
+                DeveloperConsole.record("WARN", "Storage", "Skipped malformed expense row $i in $key (${it::class.java.simpleName})")
             }
         }
         if (damagedRows.length() > 0) {
@@ -130,9 +142,10 @@ class FyneStore(context: Context) {
                 theme = enumValue(o.optString("theme"), AppTheme.AUTOMATIC),
                 currency = o.optString("currency", "RUB").takeIf { it in CurrencyInfo.codes } ?: "RUB",
                 swipesEnabled = o.optBoolean("swipesEnabled", true),
-                categories = categories.ifEmpty { ExpenseCategory.DEFAULT }
+                categories = categories.ifEmpty { ExpenseCategory.DEFAULT },
+                developerModeEnabled = o.optBoolean("developerModeEnabled", false)
             )
-        } catch (e: Exception) { Log.e("FyneTrack", "Не удалось прочитать настройки. Исходные данные оставлены нетронутыми.", e); AppSettings() }
+        } catch (e: Exception) { Log.e("FyneTrack", "Не удалось прочитать настройки. Исходные данные оставлены нетронутыми.", e); DeveloperConsole.record("ERROR", "Storage", "Settings decode failed; defaults used (${e::class.java.simpleName})"); AppSettings() }
     }
     private inline fun <reified T : Enum<T>> enumValue(value: String, fallback: T): T = enumValues<T>().firstOrNull { it.name.replace("_", "").equals(value.replace("_", ""), true) } ?: fallback
 }
