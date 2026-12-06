@@ -29,8 +29,8 @@
 macOS/Linux:
 
 ```bash
-./gradlew assembleDebug
-./gradlew testDebugUnitTest
+./gradlew assembleStandardDebug
+./gradlew testStandardDebugUnitTest
 ```
 
 Windows:
@@ -43,12 +43,10 @@ Windows:
 При первом запуске нужен интернет. На macOS/Linux требуются `curl` или `wget` и `unzip`; Windows использует PowerShell.
 
 1. Установить Android SDK Platform 37 и JDK 17 или новее. Для локального Qwen дополнительно нужны JDK 21, Android NDK 27.2.12479018 и ARM64 build.
-2. Открыть папку проекта в Android Studio и выполнить Gradle Sync.
-3. Запустить unit-тесты.
-4. Проверить приложение на эмуляторе и физическом устройстве.
-5. Для обычной сборки: `./gradlew assembleStandardDebug` и `./gradlew testStandardDebugUnitTest`.
-6. Для Qwen: выполнить `bash scripts/setup-llama.sh`, установить Android NDK 27.2.12479018 и JDK 21, затем Gradle Sync и `./gradlew assembleQwenDebug`.
-7. Создать подписанную release-сборку нужного flavor. Для поддержки Android 8+ и 32-bit устройств распространять `standard`; для AI-устройств распространять `qwen` отдельно.
+2. Для обычной сборки открыть проект в Android Studio, выполнить Gradle Sync и собрать `./gradlew assembleStandardDebug`; тесты: `./gradlew testStandardDebugUnitTest`.
+3. Для Qwen сначала выполнить `bash scripts/setup-llama.sh`, установить Android NDK 27.2.12479018 и JDK 21, затем выполнить Gradle Sync и собрать `./gradlew assembleQwenDebug`.
+4. Проверить каждый вариант на соответствующих физических устройствах.
+5. Создать подписанную release-сборку нужного flavor. Для поддержки Android 8+ и 32-bit устройств распространять `standard`; для AI-устройств распространять `qwen` отдельно. Для поддержки Android 8+ и 32-bit устройств распространять `standard`; для AI-устройств распространять `qwen` отдельно.
 
 `minSdk = 26` (Android 8.0), `targetSdk = 37`, `compileSdk = 37`.
 
