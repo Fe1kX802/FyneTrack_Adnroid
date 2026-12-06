@@ -15,6 +15,19 @@ android {
         versionName = "2.2.0"
     }
 
+    flavorDimensions += "runtime"
+    productFlavors {
+        create("standard") {
+            dimension = "runtime"
+            minSdk = 26
+        }
+        create("qwen") {
+            dimension = "runtime"
+            minSdk = 29
+            ndk { abiFilters += "arm64-v8a" }
+        }
+    }
+
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -36,5 +49,5 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation(libs.junit)
-    if (rootProject.findProject(":llama-kt") != null) implementation(project(":llama-kt"))
+    if (rootProject.findProject(":llama-kt") != null) add("qwenImplementation", project(":llama-kt"))
 }
