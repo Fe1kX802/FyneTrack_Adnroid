@@ -2,6 +2,7 @@ package com.ife1kx.fynetrack
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -104,6 +105,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        if (::appStore.isInitialized) {
+            val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            LauncherIconManager.update(applicationContext, appStore.settings, systemDark)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         if (Build.VERSION.SDK_INT >= 33 && ::appStore.isInitialized &&
@@ -133,7 +142,6 @@ private fun FyneTrackApp(store: FyneStore, onRequestNotificationPermission: () -
         if (categoryFilter != null && store.settings.categories.none { it.id == categoryFilter }) categoryFilter = null
     }
 
-    val context = LocalContext.current
     Box(Modifier.fillMaxSize().then(if (store.settings.swipesEnabled) Modifier.pointerInput(page) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
@@ -151,10 +159,6 @@ private fun FyneTrackApp(store: FyneStore, onRequestNotificationPermission: () -
         }
     } else Modifier)) {
         FyneBackground(store.settings.gradientPreset, Modifier.fillMaxSize())
-        val darkSystem = androidx.compose.foundation.isSystemInDarkTheme()
-        LaunchedEffect(store.settings.iconColorMode, store.settings.gradientPreset, darkSystem) {
-            LauncherIconManager.update(context = context, settings = store.settings, systemDark = darkSystem)
-        }
         AnimatedContent(targetState = page, label = "page-transition") { target ->
             when (target) {
                 AppPage.HOME -> HomeScreen(

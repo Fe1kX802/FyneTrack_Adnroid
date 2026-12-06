@@ -19,3 +19,10 @@
 - Полностью расширен PROJECT_CONTEXT: архитектура, хранение и recovery JSON, жесты/UI, уведомления, launcher aliases, AI remnants, ограничения Premium/банков/синхронизации, история исправлений и release checklist.
 - Зафиксирована подтверждённая конфигурация applicationId `ru.ife1kx.fynetrack` отдельно от namespace `com.ife1kx.fynetrack`; отмечено устаревшее значение в старом release audit.
 - Добавлены диагностические заметки по отказу RuStore на Redmi Note 12S; причина остаётся неизвестной, launcher alias указан только как гипотеза.
+
+
+### Startup reliability — 2026-12-06
+- Перенесено переключение launcher `activity-alias` из Compose `LaunchedEffect` в `MainActivity.onStop()`: компоненты больше не переключаются во время первого запуска Activity.
+- Добавлено отдельное тестирование сопоставления режимов иконок с launcher alias.
+- Версия кандидата следующего релиза повышена до 2.1.0 (versionCode 21000).
+- Причина отказа RuStore на Redmi Note 12S всё ещё не подтверждена; физическое тестирование и Logcat обязательны.
