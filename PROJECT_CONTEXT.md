@@ -6,7 +6,7 @@
 
 - Репозиторий: `Fe1kX802/FyneTrack_Adnroid` (опечатка в имени репозитория намеренная; не переименовывать).
 - Основная ветка: `main`.
-- Кандидат следующего релиза в feature/developer-mode PR: `versionName = 2.3.1`, `versionCode = 23100`.
+- Кандидат следующего релиза в PR по обновлению отчёта: `versionName = 2.3.1`, `versionCode = 23100`.
 - Android namespace: `com.ife1kx.fynetrack`.
 - **Фактический applicationId: `ru.ife1kx.fynetrack`**. Не путать namespace и applicationId. Перед выпуском сверить applicationId с существующей карточкой RuStore; не менять его без отдельного плана миграции.
 - `minSdk = 26` (Android 8.0), `compileSdk = 37`, `targetSdk = 37`.
