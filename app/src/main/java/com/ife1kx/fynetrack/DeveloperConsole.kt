@@ -101,7 +101,7 @@ fun DeveloperModeScreen(store: FyneStore, onBack: () -> Unit) {
     val stat = StatFs(context.filesDir.absolutePath)
     val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
     val version = packageInfo.versionName ?: "unknown"
-    @Suppress("DEPRECATION")\n    val build = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
+    @Suppress("DEPRECATION") val build = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
     val notificationPermission = if (Build.VERSION.SDK_INT < 33) "not required" else {
         if (context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) "granted" else "denied"
     }
@@ -120,7 +120,8 @@ Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})
 ABI: ${Build.SUPPORTED_ABIS.joinToString()}
 Locale: ${Locale.getDefault().toLanguageTag()}
 Timezone: ${ZoneId.systemDefault().id}
-App process RAM: ${processMemory.totalPss / 1024} MB PSS\nSystem RAM: ${memory.availMem / 1024 / 1024} MB free / ${memory.totalMem / 1024 / 1024} MB total
+App process RAM: ${processMemory.totalPss / 1024} MB PSS
+System RAM: ${memory.availMem / 1024 / 1024} MB free / ${memory.totalMem / 1024 / 1024} MB total
 App data storage: ${(totalDisk - freeDisk) / 1024 / 1024} MB used / ${totalDisk / 1024 / 1024} MB total
 Expected expenses: ${store.expenses.size}
 Actual expenses: ${store.actualExpenses.size}
