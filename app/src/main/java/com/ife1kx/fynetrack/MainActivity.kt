@@ -201,7 +201,8 @@ private fun FyneTrackApp(store: FyneStore, onRequestNotificationPermission: () -
         if (showSmile) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .10f)).clickable { showSmile = false }) {
                 SmileRainOverlay()
-            }            LaunchedEffect(Unit) { kotlinx.coroutines.delay(2350); showSmile = false }
+            }
+            LaunchedEffect(Unit) { kotlinx.coroutines.delay(2350); showSmile = false }
         }
     }
 }
@@ -400,7 +401,8 @@ private fun HomeScreen(
                         "Фильтры применены",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = .58f)
-                    )                    Spacer(Modifier.weight(1f))
+                    )
+                    Spacer(Modifier.weight(1f))
                     Text(
                         "Сбросить",
                         Modifier.clickable {
@@ -599,7 +601,8 @@ private fun ExpenseEditorScreen(
                     }
                 }
             }
-            item {                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionLabel("Наименование")
                     GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(17.dp), tint = accent) {
                         androidx.compose.material3.OutlinedTextField(
@@ -798,7 +801,8 @@ private fun SettingsScreen(store: FyneStore, onBack: () -> Unit, onRequestNotifi
                         Switch(
                             checked = s.swipesEnabled,
                             onCheckedChange = { enabled -> update { it.copy(swipesEnabled = enabled) } },
-                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = accent)                        )
+                            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = accent)
+                        )
                     }
                 }
             }
@@ -997,7 +1001,8 @@ private fun ReportScreen(store: FyneStore, onBack: () -> Unit) {
                                 Text("Для первого AI-отчёта нужно скачать Qwen3-0.6B Q8_0 (примерно 639 МБ).", fontSize = 11.sp)
                                 Button(onClick = { scope.launch { manager.download { newState -> modelState = newState } } }, colors = ButtonDefaults.buttonColors(containerColor = accent), modifier = Modifier.fillMaxWidth()) { Text("Скачать модель · 639 МБ") }
                             }
-                            is ModelState.Downloading -> {                                Text("Скачиваю Qwen… ${ (state.progress * 100).toInt() }%", fontSize = 12.sp)
+                            is ModelState.Downloading -> {
+                                Text("Скачиваю Qwen… ${ (state.progress * 100).toInt() }%", fontSize = 12.sp)
                                 LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth(), color = accent)
                                 TextButton(onClick = { manager.cancel() }) { Text("Отменить", color = accent) }
                             }
