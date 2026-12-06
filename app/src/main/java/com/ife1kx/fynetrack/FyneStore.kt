@@ -17,12 +17,19 @@ class FyneStore(context: Context) {
     // Premium is enabled for every user in this build.
     val hasPremiumAccess: Boolean get() = true
 
+    init {
+        DeveloperConsole.initialize(context)
+        DeveloperConsole.record("INFO", "Storage", "Store initialized; expectedCount=${expenses.size}, actualCount=${actualExpenses.size}")
+    }
+
     fun addOrUpdate(expense: Expense, isActual: Boolean = false) {
+        DeveloperConsole.record("INFO", "Expenses", if (isActual) "Actual expense saved" else "Expected expense saved")
         if (isActual) actualExpenses = (actualExpenses.filterNot { it.id == expense.id } + expense)
         else expenses = (expenses.filterNot { it.id == expense.id } + expense)
         persistExpenses(if (isActual) "FyneTrack.actualExpenses.v1" else "FyneTrack.expenses.v1", if (isActual) actualExpenses else expenses)
     }
     fun delete(expense: Expense, isActual: Boolean = false) {
+        DeveloperConsole.record("INFO", "Expenses", if (isActual) "Actual expense deleted" else "Expected expense deleted")
         if (isActual) actualExpenses = actualExpenses.filterNot { it.id == expense.id }
         else expenses = expenses.filterNot { it.id == expense.id }
         persistExpenses(if (isActual) "FyneTrack.actualExpenses.v1" else "FyneTrack.expenses.v1", if (isActual) actualExpenses else expenses)
@@ -38,6 +45,7 @@ class FyneStore(context: Context) {
             put("theme", settings.theme.name.lowercase())
             put("currency", settings.currency)
             put("swipesEnabled", settings.swipesEnabled)
+            put("developerModeEnabled", settings.developerModeEnabled)
             put("categories", JSONArray().apply { settings.categories.forEach { put(JSONObject().put("id", it.id).put("title", it.title).put("symbol", it.symbol)) } })
         }.toString()).apply()
     }
@@ -130,7 +138,8 @@ class FyneStore(context: Context) {
                 theme = enumValue(o.optString("theme"), AppTheme.AUTOMATIC),
                 currency = o.optString("currency", "RUB").takeIf { it in CurrencyInfo.codes } ?: "RUB",
                 swipesEnabled = o.optBoolean("swipesEnabled", true),
-                categories = categories.ifEmpty { ExpenseCategory.DEFAULT }
+                categories = categories.ifEmpty { ExpenseCategory.DEFAULT },
+                developerModeEnabled = o.optBoolean("developerModeEnabled", false)
             )
         } catch (e: Exception) { Log.e("FyneTrack", "Не удалось прочитать настройки. Исходные данные оставлены нетронутыми.", e); AppSettings() }
     }
