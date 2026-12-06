@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Debug
 import android.os.Handler
 import android.os.Looper
 import android.os.StatFs
@@ -74,7 +75,6 @@ object DeveloperConsole {
         mainHandler.post {
             entries.clear()
             persist()
-            record("INFO", "Console", "Console cleared")
         }
     }
 
@@ -97,6 +97,7 @@ fun DeveloperModeScreen(store: FyneStore, onBack: () -> Unit) {
     val accent = MaterialTheme.colorScheme.primary
     val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
     val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+    val processMemory = Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }
     val stat = StatFs(context.filesDir.absolutePath)
     val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
     val version = packageInfo.versionName ?: "unknown"
@@ -119,7 +120,7 @@ Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})
 ABI: ${Build.SUPPORTED_ABIS.joinToString()}
 Locale: ${Locale.getDefault().toLanguageTag()}
 Timezone: ${ZoneId.systemDefault().id}
-Process memory: ${(memory.totalMem - memory.availMem) / 1024 / 1024} MB used / ${memory.totalMem / 1024 / 1024} MB total
+App process RAM: ${processMemory.totalPss / 1024} MB PSS\nSystem RAM: ${memory.availMem / 1024 / 1024} MB free / ${memory.totalMem / 1024 / 1024} MB total
 App data storage: ${(totalDisk - freeDisk) / 1024 / 1024} MB used / ${totalDisk / 1024 / 1024} MB total
 Expected expenses: ${store.expenses.size}
 Actual expenses: ${store.actualExpenses.size}
