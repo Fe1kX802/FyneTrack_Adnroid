@@ -1,8 +1,6 @@
 package com.ife1kx.fynetrack
 
 import android.app.ActivityManager
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
