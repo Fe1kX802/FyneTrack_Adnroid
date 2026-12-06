@@ -82,6 +82,8 @@ object DeveloperConsole {
 
     fun exportText(): String = entries.joinToString("\n")
 
+    fun snapshotForUi(): List<String> = entries.toList()
+
     private fun persist() {
         val context = appContext ?: return
         val array = org.json.JSONArray().apply { entries.forEach(::put) }
@@ -94,13 +96,13 @@ object DeveloperConsole {
 fun DeveloperModeScreen(store: FyneStore, onBack: () -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    val accent = palette(store.settings.gradientPreset).accent
+    val accent = MaterialTheme.colorScheme.primary
     val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
     val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
     val stat = StatFs(context.filesDir.absolutePath)
     val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
     val version = packageInfo.versionName ?: "unknown"
-    val build = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else @Suppress("DEPRECATION") packageInfo.versionCode.toLong()
+    @Suppress("DEPRECATION")\n    val build = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
     val notificationPermission = if (Build.VERSION.SDK_INT < 33) "not required" else {
         if (context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) "granted" else "denied"
     }
@@ -139,7 +141,11 @@ Internet permission: ${if (context.packageManager.checkPermission(android.Manife
     val logs = DeveloperConsole.snapshotForUi()
 
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PageHeader("Режим разработчика", accent, onBack)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            androidx.compose.material3.TextButton(onClick = onBack) { Text("Назад") }
+            Text("Режим разработчика", style = MaterialTheme.typography.titleMedium)
+            Text(" ")
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Техническая информация", style = MaterialTheme.typography.titleMedium)
             Text(snapshot, fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.fillMaxWidth().padding(10.dp))
