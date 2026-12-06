@@ -47,7 +47,7 @@
 - `app/src/test/.../ReleaseReadinessTest.kt`, `ReportStatisticsTest.kt` — JUnit-тесты важных бизнес-правил.
 - `docs/PORTING_NOTES.md` — заметки по переносу с iOS.
 - `docs/UI_PARITY_FIXES.md` — история визуальных корректировок.
-- `docs/RUSTORE_RELEASE_AUDIT_RU.md` — статический аудит 2.0.9 и release checklist; проверять его актуальность перед использованием.
+- `docs/RUSTORE_RELEASE_AUDIT_RU.md` — аудит кандидата 2.2.0 и release checklist; обновлять после существенных изменений.
 - `docs/PRIVACY_POLICY_RU_DRAFT.md` — черновик политики конфиденциальности, не публичная готовая политика.
 - `store-assets/ru-store-icon-512.png` — иконка для карточки RuStore.
 
