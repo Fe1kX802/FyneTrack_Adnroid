@@ -23,7 +23,7 @@ class ModelManager(context: Context) {
     @Volatile private var cancelled = false
     val localModelPath: String get() = modelFile.absolutePath
     private val expectedBytes = 639_446_688L
-    private val sha256 = "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"
+    private val expectedSha256 = "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"
     private val url = "https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf"
 
     fun currentState(): ModelState = if (modelFile.exists()) ModelState.Checking else ModelState.NotDownloaded
@@ -34,8 +34,8 @@ class ModelManager(context: Context) {
             modelFile.delete()
             return@withContext ModelState.NotDownloaded
         }
-        val digest = sha256(modelFile)
-        if (digest.equals(sha256, true)) ModelState.Ready else {
+        val digest = calculateSha256(modelFile)
+        if (digest.equals(expectedSha256, true)) ModelState.Ready else {
             modelFile.delete()
             ModelState.NotDownloaded
         }
@@ -91,8 +91,8 @@ class ModelManager(context: Context) {
             }
             if (temp.length() != expectedBytes) error("Размер модели не совпал: ${temp.length()} байт")
             withContext(Dispatchers.Main) { onProgress(ModelState.Verifying) }
-            val actual = sha256(temp)
-            if (!actual.equals(sha256, true)) error("SHA-256 модели не совпал. Файл удалён.")
+            val actual = calculateSha256(temp)
+            if (!actual.equals(expectedSha256, true)) error("SHA-256 модели не совпал. Файл удалён.")
             if (!temp.renameTo(modelFile)) {
                 temp.copyTo(modelFile, overwrite = true)
                 temp.delete()
@@ -111,7 +111,7 @@ class ModelManager(context: Context) {
         }
     }
 
-    private fun sha256(file: File): String {
+    private fun calculateSha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().buffered().use { stream ->
             val buffer = ByteArray(1024 * 1024)
@@ -125,7 +125,6 @@ class ModelManager(context: Context) {
     }
 }
 
-/** Runtime-gated JNI bridge. The expense tracker remains installable on Android 8+ and non-ARM64 devices. */
 class LocalQwenEngine {
     companion object {
         fun isSupportedDevice(): Boolean =
