@@ -806,7 +806,10 @@ private fun SettingsScreen(store: FyneStore, onBack: () -> Unit, onRequestNotifi
             item {
                 SettingsGroup("РЕЖИМ РАЗРАБОТЧИКА", accent) {
                     Text(if (s.developerModeEnabled) "Режим разработчика активирован" else "Для включения введи 5534078 и выбери важность 3 в новом расходе.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .60f))
-                    if (s.developerModeEnabled) Button(onClick = onDeveloperMode, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = accent)) { Text("Открыть режим разработчика") }
+                    if (s.developerModeEnabled) {
+                        Button(onClick = onDeveloperMode, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = accent)) { Text("Открыть режим разработчика") }
+                        TextButton(onClick = { update { it.copy(developerModeEnabled = false) } }) { Text("Выключить режим разработчика", color = Color(0xFFD45C57)) }
+                    }
                 }
             }
             item {
