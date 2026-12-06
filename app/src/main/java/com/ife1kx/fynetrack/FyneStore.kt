@@ -35,6 +35,7 @@ class FyneStore(context: Context) {
         persistExpenses(if (isActual) "FyneTrack.actualExpenses.v1" else "FyneTrack.expenses.v1", if (isActual) actualExpenses else expenses)
     }
     fun updateSettings(updated: AppSettings) {
+        DeveloperConsole.record("INFO", "Settings", "Application settings updated")
         if (settings.developerModeEnabled != updated.developerModeEnabled) DeveloperConsole.record("INFO", "DeveloperMode", if (updated.developerModeEnabled) "Developer mode enabled" else "Developer mode disabled")
         settings = updated.copy(notificationDays = updated.notificationDays.coerceIn(1, 21), categories = updated.categories.ifEmpty { ExpenseCategory.DEFAULT })
         prefs.edit().putString("FyneTrack.settings.v1", JSONObject().apply {
