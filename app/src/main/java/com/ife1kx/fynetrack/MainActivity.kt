@@ -72,7 +72,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.absoluteValue
 
-private enum class AppPage { HOME, SETTINGS, EDITOR, FILTERS, ANALYTICS, REPORT }
+private enum class AppPage { HOME, SETTINGS, EDITOR, FILTERS, ANALYTICS, REPORT, DEVELOPER }
 
 class MainActivity : ComponentActivity() {
     private lateinit var appStore: FyneStore
@@ -90,6 +90,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         appStore = FyneStore(applicationContext)
+        DeveloperConsole.initialize(applicationContext)
+        DeveloperConsole.record("INFO", "Lifecycle", "Application created; Android SDK ${Build.VERSION.SDK_INT}")
         FyneNotifications.createChannel(this)
         setContent {
             val store = appStore
@@ -137,7 +139,7 @@ private fun FyneTrackApp(store: FyneStore, onRequestNotificationPermission: () -
     var sortMode by remember { mutableStateOf(ExpenseSort.ADDED) }
     var titleTaps by remember { mutableIntStateOf(0) }
     var showSmile by remember { mutableStateOf(false) }
-    BackHandler(enabled = page != AppPage.HOME) { page = if (page == AppPage.REPORT) AppPage.ANALYTICS else AppPage.HOME }
+    BackHandler(enabled = page != AppPage.HOME) { page = when (page) { AppPage.REPORT -> AppPage.ANALYTICS; AppPage.DEVELOPER -> AppPage.SETTINGS; else -> AppPage.HOME } }
     LaunchedEffect(store.settings.categories) {
         if (categoryFilter != null && store.settings.categories.none { it.id == categoryFilter }) categoryFilter = null
     }
@@ -181,7 +183,8 @@ private fun FyneTrackApp(store: FyneStore, onRequestNotificationPermission: () -
                     onSort = { sortMode = it; nearestFirst = false },
                     onTitleTap = { titleTaps++; if (titleTaps >= 7) { titleTaps = 0; showSmile = true } }
                 )
-                AppPage.SETTINGS -> SettingsScreen(store, onBack = { page = AppPage.HOME }, onRequestNotificationPermission = onRequestNotificationPermission)
+                AppPage.SETTINGS -> SettingsScreen(store, onBack = { page = AppPage.HOME }, onRequestNotificationPermission = onRequestNotificationPermission, onDeveloperMode = { page = AppPage.DEVELOPER })
+                AppPage.DEVELOPER -> DeveloperModeScreen(store, onBack = { page = AppPage.SETTINGS })
                 AppPage.EDITOR -> ExpenseEditorScreen(
                     store = store, expense = editingExpense, isActual = isActual,
                     onBack = { page = AppPage.HOME },
@@ -574,7 +577,8 @@ private fun ExpenseEditorScreen(
     var showDatePicker by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
     val validAmount = remember(amount) { MoneyFormatter.parseCents(amount) }
-    val canSave = title.isNotBlank() && validAmount != null && (isActual || !hasDate || date != null)
+    val isDeveloperActivation = expense == null && validAmount == 553_407_800L && importance == 3
+    val canSave = isDeveloperActivation || (title.isNotBlank() && validAmount != null && (isActual || !hasDate || date != null))
     LaunchedEffect(store.settings.categories) {
         if (store.settings.categories.none { it.id == category.id }) category = store.settings.categories.firstOrNull() ?: ExpenseCategory.OTHER
     }
@@ -669,13 +673,19 @@ private fun ExpenseEditorScreen(
         GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp), tint = accent, elevated = false) {
             Button(
                 onClick = {
+                    if (isDeveloperActivation) {
+                        store.updateSettings(store.settings.copy(developerModeEnabled = true))
+                        DeveloperConsole.record("INFO", "DeveloperMode", "Activation code accepted; expense creation cancelled")
+                        onBack()
+                        return@Button
+                    }
                     val cents = validAmount ?: return@Button
                     onSave(Expense(id = expense?.id ?: java.util.UUID.randomUUID().toString(), title = title.trim(), amountCents = cents,
                         nextPaymentDate = if (isActual || hasDate) date else null, importance = importance, category = category,
                         createdAt = expense?.createdAt ?: System.currentTimeMillis(), source = expense?.source ?: ExpenseSource.MANUAL, bankTransactionID = expense?.bankTransactionID))
                 }, enabled = canSave, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White), shape = RoundedCornerShape(15.dp)
-            ) { Text("Готово", fontWeight = FontWeight.SemiBold) }
+            ) { Text(if (isDeveloperActivation) "Включить режим разработчика" else "Готово", fontWeight = FontWeight.SemiBold) }
         }
     }
     if (showDatePicker) {
@@ -701,7 +711,7 @@ private fun ChoicePill(text: String, selected: Boolean, accent: Color, modifier:
 }
 
 @Composable
-private fun SettingsScreen(store: FyneStore, onBack: () -> Unit, onRequestNotificationPermission: () -> Unit) {
+private fun SettingsScreen(store: FyneStore, onBack: () -> Unit, onRequestNotificationPermission: () -> Unit, onDeveloperMode: () -> Unit) {
     val s = store.settings
     val dark = LocalFyneDark.current
     val accent = palette(s.gradientPreset).accent
@@ -792,6 +802,12 @@ private fun SettingsScreen(store: FyneStore, onBack: () -> Unit, onRequestNotifi
                 }
             }
             item {
+                SettingsGroup("РЕЖИМ РАЗРАБОТЧИКА", accent) {
+                    Text(if (s.developerModeEnabled) "Режим разработчика активирован" else "Для включения введи 5534078 и выбери важность 3 в новом расходе.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .60f))
+                    if (s.developerModeEnabled) Button(onClick = onDeveloperMode, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = accent)) { Text("Открыть режим разработчика") }
+                }
+            }
+            item {
                 SettingsGroup("УПРАВЛЕНИЕ", accent) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -809,7 +825,7 @@ private fun SettingsScreen(store: FyneStore, onBack: () -> Unit, onRequestNotifi
             item {
                 Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("FyneTrack", fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    Text("Версия 2.0.9 · Android", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .4f))
+                    Text("Версия ${BuildConfig.VERSION_NAME} · Android · ${BuildConfig.FLAVOR}", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .4f))
                 }
             }
         }
