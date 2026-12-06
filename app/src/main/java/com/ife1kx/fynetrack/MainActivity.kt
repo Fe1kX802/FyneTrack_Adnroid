@@ -16,6 +16,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -55,6 +56,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -72,7 +78,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.absoluteValue
 
-private enum class AppPage { HOME, SETTINGS, EDITOR, FILTERS, ANALYTICS, REPORT, DEVELOPER }
+private enum class AppPage { HOME, SETTINGS, EDITOR, FILTERS, REPORT, DEVELOPER }
 
 class MainActivity : ComponentActivity() {
     private lateinit var appStore: FyneStore
@@ -141,7 +147,7 @@ private fun FyneTrackApp(store: FyneStore, onRequestNotificationPermission: () -
     var sortMode by remember { mutableStateOf(ExpenseSort.ADDED) }
     var titleTaps by remember { mutableIntStateOf(0) }
     var showSmile by remember { mutableStateOf(false) }
-    BackHandler(enabled = page != AppPage.HOME) { page = when (page) { AppPage.REPORT -> AppPage.ANALYTICS; AppPage.DEVELOPER -> AppPage.SETTINGS; else -> AppPage.HOME } }
+    BackHandler(enabled = page != AppPage.HOME) { page = when (page) { AppPage.DEVELOPER -> AppPage.SETTINGS; else -> AppPage.HOME } }
     LaunchedEffect(store.settings.categories) {
         if (categoryFilter != null && store.settings.categories.none { it.id == categoryFilter }) categoryFilter = null
     }
@@ -158,7 +164,7 @@ private fun FyneTrackApp(store: FyneStore, onRequestNotificationPermission: () -
                 change.consume()
             }
             val threshold = 72.dp.toPx()
-            if (page == AppPage.HOME && side == 1 && totalDrag > threshold) page = AppPage.ANALYTICS
+            if (page == AppPage.HOME && side == 1 && totalDrag > threshold) page = AppPage.REPORT
             else if (page == AppPage.HOME && side == -1 && totalDrag < -threshold) { editingExpense = null; page = AppPage.EDITOR }
         }
     } else Modifier)) {
@@ -170,7 +176,7 @@ private fun FyneTrackApp(store: FyneStore, onRequestNotificationPermission: () -
                     isActual = isActual,
                     onActualChange = { isActual = it },
                     onSettings = { page = AppPage.SETTINGS },
-                    onReports = { page = AppPage.ANALYTICS },
+                    onReports = { page = AppPage.REPORT },
                     onAdd = { editingExpense = null; page = AppPage.EDITOR },
                     onEdit = { editingExpense = it; page = AppPage.EDITOR },
                     onDelete = { store.delete(it, isActual) },
@@ -199,8 +205,7 @@ private fun FyneTrackApp(store: FyneStore, onRequestNotificationPermission: () -
                     onReset = { categoryFilter = null; importanceFilter = null; sortMode = ExpenseSort.ADDED; nearestFirst = false },
                     onBack = { page = AppPage.HOME }
                 )
-                AppPage.ANALYTICS -> AnalyticsScreen(store, onBack = { page = AppPage.HOME }, onReport = { page = AppPage.REPORT })
-                AppPage.REPORT -> ReportScreen(store, onBack = { page = AppPage.ANALYTICS })
+                AppPage.REPORT -> ReportScreen(store, onBack = { page = AppPage.HOME })
             }
         }
         if (showSmile) {
@@ -894,73 +899,91 @@ private fun FiltersScreen(
 }
 
 @Composable
-private fun AnalyticsScreen(store: FyneStore, onBack: () -> Unit, onReport: () -> Unit) {
-    val accent = palette(store.settings.gradientPreset).accent
+private fun AnalyticsDetailsSection(store: FyneStore, accent: Color) {
     val rows = store.expenses
-    val totals = (1..3).associateWith { v -> rows.filter { it.importance == v }.sumOf { it.amountCents } }
-    val counts = (1..3).associateWith { v -> rows.count { it.importance == v } }
-    var selected by remember { mutableStateOf(rows.filter { it.importance == 1 }.map { it.id }.toSet()) }
+    var selected by remember(rows) { mutableStateOf(rows.filter { it.importance == 1 }.map { it.id }.toSet()) }
     var selectedImportances by remember { mutableStateOf(setOf(1)) }
     var showImportanceFilters by remember { mutableStateOf(false) }
     val filteredRows = rows.filter { it.importance in selectedImportances }
-    val selectedTotal = filteredRows.filter { it.id in selected }.sumOf { it.amountCents }
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        PageHeader("Аналитика", accent, onBack)
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item {
-                SettingsGroup("ОЖИДАЕМЫЕ РАСХОДЫ", accent) {
-                    (3 downTo 1).forEach { level ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(importanceTitle(level), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                Text("${counts[level] ?: 0} ${expenseWord(counts[level] ?: 0)}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .55f))
-                            }
-                            Text(MoneyFormatter.format(totals[level] ?: 0L, store.settings.currency), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        }
+    val selectedTotal = filteredRows.filter { it.id in selected }.fold(0L) { total, expense ->
+        val (sum, overflow) = total.addingReportingOverflow(expense.amountCents)
+        if (overflow) Long.MAX_VALUE else sum
+    }
+    val stats = ReportStatistics.calculate(store.expenses, store.actualExpenses, YearMonth.now())
+    val totals = (1..3).associateWith { level -> rows.filter { it.importance == level }.fold(0L) { total, expense ->
+        val (sum, overflow) = total.addingReportingOverflow(expense.amountCents)
+        if (overflow) Long.MAX_VALUE else sum
+    } }
+    val counts = (1..3).associateWith { level -> rows.count { it.importance == level } }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SettingsGroup("АНАЛИТИКА · ОЖИДАЕМЫЕ РАСХОДЫ", accent) {
+            (3 downTo 1).forEach { level ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(importanceTitle(level), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("${counts[level] ?: 0} ${expenseWord(counts[level] ?: 0)}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .55f))
                     }
-                    val all = rows.sumOf { it.amountCents }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = .10f))
-                    Row(verticalAlignment = Alignment.CenterVertically) { Text("Всего", Modifier.weight(1f), fontWeight = FontWeight.SemiBold); Text(MoneyFormatter.format(all, store.settings.currency), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                    Text(MoneyFormatter.format(totals[level] ?: 0L, store.settings.currency), fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
-            item {
-                SettingsGroup("ПОТЕНЦИАЛЬНАЯ ЭКОНОМИЯ", accent) {
-                    Text("Сумма выбранных расходов, от которых можно отказаться. Необязательные расходы уже выбраны.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .55f))
-                    Text(MoneyFormatter.format(selectedTotal, store.settings.currency), fontSize = 28.sp, fontWeight = FontWeight.Bold, color = accent)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Выбрать расходы для экономии", Modifier.weight(1f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Box {
-                            TextButton(onClick = { showImportanceFilters = true }) { Text("Фильтры", color = accent, fontSize = 11.sp) }
-                            DropdownMenu(showImportanceFilters, { showImportanceFilters = false }) {
-                                (3 downTo 1).forEach { level -> DropdownMenuItem(
-                                    text = { Text(importanceTitle(level)) },
-                                    leadingIcon = { Checkbox(checked = level in selectedImportances, onCheckedChange = null) },
-                                    onClick = { selectedImportances = if (level in selectedImportances) selectedImportances - level else selectedImportances + level }
-                                ) }
-                                DropdownMenuItem(text = { Text("Все уровни важности") }, onClick = { selectedImportances = setOf(1, 2, 3); showImportanceFilters = false })
-                            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = .10f))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Всего", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                Text(MoneyFormatter.format(rows.fold(0L) { total, expense ->
+                    val (sum, overflow) = total.addingReportingOverflow(expense.amountCents)
+                    if (overflow) Long.MAX_VALUE else sum
+                }, store.settings.currency), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            }
+        }
+        SettingsGroup("ПОТЕНЦИАЛЬНАЯ ЭКОНОМИЯ", accent) {
+            Text("Сумма выбранных расходов, от которых можно отказаться. Необязательные расходы выбраны по умолчанию.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .55f))
+            Text(MoneyFormatter.format(selectedTotal, store.settings.currency), fontSize = 28.sp, fontWeight = FontWeight.Bold, color = accent)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Выбрать расходы для экономии", Modifier.weight(1f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Box {
+                    TextButton(onClick = { showImportanceFilters = true }) { Text("Фильтры", color = accent, fontSize = 11.sp) }
+                    DropdownMenu(showImportanceFilters, { showImportanceFilters = false }) {
+                        (3 downTo 1).forEach { level ->
+                            DropdownMenuItem(
+                                text = { Text(importanceTitle(level)) },
+                                leadingIcon = { Checkbox(checked = level in selectedImportances, onCheckedChange = null) },
+                                onClick = { selectedImportances = if (level in selectedImportances) selectedImportances - level else selectedImportances + level }
+                            )
                         }
-                    }
-                    filteredRows.sortedByDescending { it.createdAt }.forEach { item ->
-                        Row(Modifier.fillMaxWidth().clickable { selected = if (item.id in selected) selected - item.id else selected + item.id }, verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = item.id in selected, onCheckedChange = { selected = if (it) selected + item.id else selected - item.id }, colors = CheckboxDefaults.colors(checkedColor = accent))
-                            Column(Modifier.weight(1f)) { Text(item.title, fontSize = 12.sp, fontWeight = FontWeight.Medium); Text(importanceTitle(item.importance), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .5f)) }
-                            Text(MoneyFormatter.format(item.amountCents, store.settings.currency), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                        }
+                        DropdownMenuItem(text = { Text("Все уровни важности") }, onClick = { selectedImportances = setOf(1, 2, 3); showImportanceFilters = false })
                     }
                 }
             }
-            item {
-                SettingsGroup("СРАВНЕНИЕ", accent) {
-                    val stats = ReportStatistics.calculate(store.expenses, store.actualExpenses, YearMonth.now())
-                    Text("Сравнение ожидаемых и реальных расходов за текущий месяц", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .6f))
-                    CompareRow("Ожидаемые", stats.expected, store.settings.currency, accent)
-                    CompareRow("Реальные", stats.actual, store.settings.currency, accent)
-                    CompareRow(when { stats.difference > 0 -> "Превышение"; stats.difference < 0 -> "Экономия"; else -> "Разница" }, safeAbsoluteLong(stats.difference), store.settings.currency, when { stats.difference > 0 -> Color(0xFFD45C57); stats.difference < 0 -> Color(0xFF319A71); else -> MaterialTheme.colorScheme.onSurface })
+            if (filteredRows.isEmpty()) {
+                Text("Нет расходов для выбранных уровней важности.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .55f))
+            } else {
+                filteredRows.sortedByDescending { it.createdAt }.forEach { expense ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { selected = if (expense.id in selected) selected - expense.id else selected + expense.id },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = expense.id in selected, onCheckedChange = { checked -> selected = if (checked) selected + expense.id else selected - expense.id }, colors = CheckboxDefaults.colors(checkedColor = accent))
+                        Column(Modifier.weight(1f)) {
+                            Text(expense.title, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Text("${importanceTitle(expense.importance)} · ${expense.category.title}", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .5f))
+                        }
+                        Text(MoneyFormatter.format(expense.amountCents, store.settings.currency), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
-        Button(onClick = onReport, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), colors = ButtonDefaults.buttonColors(containerColor = accent), shape = RoundedCornerShape(15.dp)) { Text("Получить отчёт") }
+        SettingsGroup("СРАВНЕНИЕ ЗА ТЕКУЩИЙ МЕСЯЦ", accent) {
+            Text("Сравнение ожидаемых и фактических затрат за текущий месяц", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .6f))
+            CompareRow("Ожидаемые", stats.expected, store.settings.currency, accent)
+            CompareRow("Реальные", stats.actual, store.settings.currency, accent)
+            CompareRow(
+                when { stats.difference > 0 -> "Превышение"; stats.difference < 0 -> "Экономия"; else -> "Разница" },
+                safeAbsoluteLong(stats.difference),
+                store.settings.currency,
+                when { stats.difference > 0 -> Color(0xFFD45C57); stats.difference < 0 -> Color(0xFF319A71); else -> MaterialTheme.colorScheme.onSurface }
+            )
+        }
     }
 }
 
@@ -977,6 +1000,38 @@ private fun expenseWord(count: Int): String = when {
     count % 10 == 1 -> "расход"
     count % 10 in 2..4 -> "расхода"
     else -> "расходов"
+}
+
+@Composable
+private fun NeuroModeChip(selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val transition = rememberInfiniteTransition(label = "neuro-report-gradient")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(4600, easing = androidx.compose.animation.core.LinearEasing)
+        ),
+        label = "neuro-report-gradient-rotation"
+    )
+    val colors = listOf(Color(0xFFFF4D4D), Color(0xFFFFD447), Color(0xFF3478F6), Color(0xFF9254DE), Color(0xFFFF4D4D))
+    Box(
+        modifier.height(40.dp).clip(CircleShape)
+            .background(if (selected) MaterialTheme.colorScheme.surface.copy(alpha = .72f) else Color.Transparent)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.matchParentSize().graphicsLayer { rotationZ = rotation }) {
+            val inset = 1.2.dp.toPx()
+            drawRoundRect(
+                brush = Brush.sweepGradient(colors),
+                topLeft = Offset(inset, inset),
+                size = Size(size.width - inset * 2, size.height - inset * 2),
+                cornerRadius = CornerRadius(size.height / 2),
+                style = Stroke(width = 2.dp.toPx())
+            )
+        }
+        Text("✦  Нейроотчёт", Modifier.padding(horizontal = 10.dp, vertical = 9.dp), fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+    }
 }
 
 @Composable
@@ -1004,7 +1059,7 @@ private fun ReportScreen(store: FyneStore, onBack: () -> Unit) {
         Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             ModeChip("Статистика", !mode, accent, Modifier.weight(1f)) { mode = false }
             // Do not expose an unfinished AI screen in builds that do not include llama.kt.
-            if (engineAvailable) ModeChip("Нейроотчёт", mode, accent, Modifier.weight(1f)) { mode = true }
+            if (engineAvailable) NeuroModeChip(mode, Modifier.weight(1f)) { mode = true }
         }
         GlassCard(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), tint = accent) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1106,6 +1161,7 @@ private fun ReportScreen(store: FyneStore, onBack: () -> Unit) {
                         if (savings != null) Text("🟢 Наибольшая экономия: ${savings.category.title} — ${MoneyFormatter.format(safeAbsoluteLong(savings.difference), store.settings.currency)}", fontSize = 11.sp)
                     }
                 }
+                item { AnalyticsDetailsSection(store, accent) }
             }
         }
     }
