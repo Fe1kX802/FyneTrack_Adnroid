@@ -55,7 +55,7 @@ Windows:
 
 - Namespace: `com.ife1kx.fynetrack`
 - Application ID: `ru.ife1kx.fynetrack`
-- Version: `2.3.0` (`versionCode = 23000`)
+- Version: `2.3.2` (`versionCode = 23200`)
 - UI: Jetpack Compose Material 3
 - Хранение: SharedPreferences + JSON
 - Напоминания: AlarmManager + NotificationCompat

@@ -10,11 +10,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
@@ -34,20 +35,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -62,6 +59,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -71,12 +69,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.withRotation
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.UUID
+import java.time.Instant
+import java.time.ZoneOffset
 import kotlin.math.absoluteValue
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.sin
+import kotlin.math.PI
 
 private enum class AppPage { HOME, SETTINGS, EDITOR, FILTERS, REPORT, DEVELOPER }
 
@@ -135,7 +142,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FyneTrackApp(store: FyneStore, onRequestNotificationPermission: () -> Unit) {
     var page by remember { mutableStateOf(AppPage.HOME) }
@@ -212,7 +218,7 @@ private fun FyneTrackApp(store: FyneStore, onRequestNotificationPermission: () -
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .10f)).clickable { showSmile = false }) {
                 SmileRainOverlay()
             }
-            LaunchedEffect(Unit) { kotlinx.coroutines.delay(2350); showSmile = false }
+            LaunchedEffect(Unit) { delay(2350.milliseconds); showSmile = false }
         }
     }
 }
@@ -220,14 +226,14 @@ private fun FyneTrackApp(store: FyneStore, onRequestNotificationPermission: () -
 @Composable
 private fun PageHeader(title: String, accent: Color, onBack: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        GlassIconButton(Icons.Default.ArrowBack, accent, onBack)
+        GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, accent, onBack)
         Text(title, Modifier.weight(1f).padding(horizontal = 14.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 1)
         Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { trailing?.invoke() }
     }
 }
 
 @Composable
-private fun GlassIconButton(icon: androidx.compose.ui.graphics.vector.ImageVector, accent: Color, onClick: () -> Unit) {
+private fun GlassIconButton(icon: ImageVector, accent: Color, onClick: () -> Unit) {
     GlassCard(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick), shape = CircleShape, tint = accent) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface) }
     }
@@ -261,10 +267,9 @@ private fun GlassHeaderMenuButtons(
 
 @Composable
 private fun SectionLabel(text: String) {
-    Text(text.uppercase(Locale("ru")), fontSize = 10.sp, letterSpacing = 1.25.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .56f))
+    Text(text.uppercase(Locale.forLanguageTag("ru")), fontSize = 10.sp, letterSpacing = 1.25.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .56f))
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HomeScreen(
     store: FyneStore, isActual: Boolean, onActualChange: (Boolean) -> Unit,
@@ -490,7 +495,6 @@ private fun QuickFilter(text: String, selected: Boolean, accent: Color, onClick:
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ExpenseCard(expense: Expense, currency: String, accent: Color, actual: Boolean, today: LocalDate, onClick: () -> Unit, onDelete: () -> Unit) {
     var menu by remember(expense.id) { mutableStateOf(false) }
@@ -568,7 +572,6 @@ private fun EmptyExpensesContent(actual: Boolean, hasSourceExpenses: Boolean, mo
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExpenseEditorScreen(
     store: FyneStore, expense: Expense?, isActual: Boolean, onBack: () -> Unit,
@@ -600,7 +603,7 @@ private fun ExpenseEditorScreen(
                     SectionLabel("Сумма")
                     GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), tint = accent) {
                         Row(Modifier.padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                            androidx.compose.material3.OutlinedTextField(
+                            OutlinedTextField(
                                 value = amount, onValueChange = { amount = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(14) },
                                 modifier = Modifier.weight(1f), placeholder = { Text("0,00") }, singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -616,7 +619,7 @@ private fun ExpenseEditorScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionLabel("Наименование")
                     GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(17.dp), tint = accent) {
-                        androidx.compose.material3.OutlinedTextField(
+                        OutlinedTextField(
                             value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Например, Интернет") }, singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent, focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent)
                         )
@@ -687,7 +690,7 @@ private fun ExpenseEditorScreen(
                         return@Button
                     }
                     val cents = validAmount ?: return@Button
-                    onSave(Expense(id = expense?.id ?: java.util.UUID.randomUUID().toString(), title = title.trim(), amountCents = cents,
+                    onSave(Expense(id = expense?.id ?: UUID.randomUUID().toString(), title = title.trim(), amountCents = cents,
                         nextPaymentDate = if (isActual || hasDate) date else null, importance = importance, category = category,
                         createdAt = expense?.createdAt ?: System.currentTimeMillis(), source = expense?.source ?: ExpenseSource.MANUAL, bankTransactionID = expense?.bankTransactionID))
                 }, enabled = canSave, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
@@ -698,7 +701,7 @@ private fun ExpenseEditorScreen(
     if (showDatePicker) {
         val state = rememberDatePickerState(initialSelectedDateMillis = date.toEpochDay() * 86_400_000L)
         DatePickerDialog(onDismissRequest = { showDatePicker = false }, confirmButton = {
-            TextButton(onClick = { state.selectedDateMillis?.let { date = java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneOffset.UTC).toLocalDate(); hasDate = true }; showDatePicker = false }) { Text("Выбрать", color = accent) }
+            TextButton(onClick = { state.selectedDateMillis?.let { date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate(); hasDate = true }; showDatePicker = false }) { Text("Выбрать", color = accent) }
         }, dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Отмена") } }) { DatePicker(state) }
     }
     if (showDelete && expense != null) {
@@ -850,7 +853,10 @@ private fun SettingsScreen(store: FyneStore, onBack: () -> Unit, onRequestNotifi
 @Composable
 private fun SettingsGroup(title: String, accent: Color, content: @Composable ColumnScope.() -> Unit) {
     GlassCard(Modifier.fillMaxWidth(), tint = accent) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 15.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .58f))
+            content()
+        }
     }
     Spacer(Modifier.height(1.dp))
 }
@@ -898,6 +904,13 @@ private fun FiltersScreen(
     }
 }
 
+private fun saturatedAdd(lhs: Long, rhs: Long): Long =
+    try {
+        Math.addExact(lhs, rhs)
+    } catch (_: ArithmeticException) {
+        if (rhs >= 0L) Long.MAX_VALUE else Long.MIN_VALUE
+    }
+
 @Composable
 private fun AnalyticsDetailsSection(store: FyneStore, accent: Color) {
     val rows = store.expenses
@@ -906,13 +919,11 @@ private fun AnalyticsDetailsSection(store: FyneStore, accent: Color) {
     var showImportanceFilters by remember { mutableStateOf(false) }
     val filteredRows = rows.filter { it.importance in selectedImportances }
     val selectedTotal = filteredRows.filter { it.id in selected }.fold(0L) { total, expense ->
-        val (sum, overflow) = total.addingReportingOverflow(expense.amountCents)
-        if (overflow) Long.MAX_VALUE else sum
+        saturatedAdd(total, expense.amountCents)
     }
     val stats = ReportStatistics.calculate(store.expenses, store.actualExpenses, YearMonth.now())
     val totals = (1..3).associateWith { level -> rows.filter { it.importance == level }.fold(0L) { total, expense ->
-        val (sum, overflow) = total.addingReportingOverflow(expense.amountCents)
-        if (overflow) Long.MAX_VALUE else sum
+        saturatedAdd(total, expense.amountCents)
     } }
     val counts = (1..3).associateWith { level -> rows.count { it.importance == level } }
 
@@ -931,8 +942,7 @@ private fun AnalyticsDetailsSection(store: FyneStore, accent: Color) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Всего", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                 Text(MoneyFormatter.format(rows.fold(0L) { total, expense ->
-                    val (sum, overflow) = total.addingReportingOverflow(expense.amountCents)
-                    if (overflow) Long.MAX_VALUE else sum
+                    saturatedAdd(total, expense.amountCents)
                 }, store.settings.currency), fontWeight = FontWeight.Bold, fontSize = 16.sp)
             }
         }
@@ -1008,8 +1018,8 @@ private fun NeuroModeChip(selected: Boolean, modifier: Modifier = Modifier, onCl
     val rotation by transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            animation = androidx.compose.animation.core.tween(4600, easing = androidx.compose.animation.core.LinearEasing)
+        animationSpec = infiniteRepeatable(
+            animation = tween(4600, easing = LinearEasing)
         ),
         label = "neuro-report-gradient-rotation"
     )
@@ -1063,9 +1073,9 @@ private fun ReportScreen(store: FyneStore, onBack: () -> Unit) {
         }
         GlassCard(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), tint = accent) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.Default.ArrowBack, null, tint = accent) }
+                IconButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = accent) }
                 Text(month.russianTitle(), Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                IconButton(onClick = { month = month.plusMonths(1).let { if (it > YearMonth.now()) YearMonth.now() else it } }) { Icon(Icons.Default.ArrowForward, null, tint = accent) }
+                IconButton(onClick = { month = month.plusMonths(1).let { if (it > YearMonth.now()) YearMonth.now() else it } }) { Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = accent) }
             }
         }
         if (mode) {
@@ -1133,7 +1143,7 @@ private fun ReportScreen(store: FyneStore, onBack: () -> Unit) {
                         if (stats.isPartialMonth) CompareRow("План на весь месяц", stats.expectedFullMonth, store.settings.currency, accent)
                         HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = .1f))
                         Text(when { stats.difference > 0 -> "Превышение лимита"; stats.difference < 0 -> "Экономия"; else -> "Разница" }, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .6f))
-                        val absoluteDifference = if (stats.difference == Long.MIN_VALUE) Long.MAX_VALUE else kotlin.math.abs(stats.difference)
+                        val absoluteDifference = if (stats.difference == Long.MIN_VALUE) Long.MAX_VALUE else abs(stats.difference)
                         Text(MoneyFormatter.format(absoluteDifference, store.settings.currency), fontSize = 25.sp, fontWeight = FontWeight.Bold, color = when { stats.difference > 0 -> Color(0xFFD45C57); stats.difference < 0 -> Color(0xFF319A71); else -> MaterialTheme.colorScheme.onSurface })
                         if (stats.difference == 0L) Text("Ожидаемые и реальные затраты совпадают.", fontSize = 11.sp)
                     }
@@ -1197,13 +1207,13 @@ private fun SmileRainOverlay() {
     val elapsed by transition.animateFloat(
         initialValue = 0f,
         targetValue = 2.35f,
-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            animation = androidx.compose.animation.core.tween(2350, easing = androidx.compose.animation.core.LinearEasing),
-            repeatMode = androidx.compose.animation.core.RepeatMode.Restart
+        animationSpec = infiniteRepeatable(
+            animation = tween(2350, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
         ),
         label = "smile-rain-progress"
     )
-    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+    Canvas(Modifier.fillMaxSize()) {
         val native = drawContext.canvas.nativeCanvas
         val width = size.width.toDouble()
         val height = size.height.toDouble()
@@ -1222,8 +1232,8 @@ private fun SmileRainOverlay() {
             val lane = (seed + .5) / 44.0
             val jitter = (smileRandom(seed, 3.0) - .5) * width / 44.0 * 1.8
             val baseX = (lane * width + jitter).coerceIn(12.0, width - 12.0)
-            val swayPhase = smileRandom(seed, 4.0) * Math.PI * 2
-            val sway = kotlin.math.sin(progress * Math.PI * 2.2 + swayPhase) * 13.0
+            val swayPhase = smileRandom(seed, 4.0) * PI * 2
+            val sway = sin(progress * PI * 2.2 + swayPhase) * 13.0
             val drift = (smileRandom(seed, 5.0) - .5) * 30.0 * progress
             val x = (baseX + sway + drift).coerceIn(10.0, width - 10.0).toFloat()
             val y = (-38.0 + fall * (height + 76.0)).toFloat()
@@ -1232,15 +1242,14 @@ private fun SmileRainOverlay() {
             paint.alpha = (255 * minOf(fadeIn, fadeOut) * .94).toInt().coerceIn(0, 255)
             paint.textSize = with(this) { (13.0 + smileRandom(seed, 6.0) * 7.0).toFloat().sp.toPx() }
             val rotation = ((smileRandom(seed, 7.0) - .5) * 18.0).toFloat()
-            native.save()
-            native.rotate(rotation, x, y)
-            native.drawText(":)", x, y, paint)
-            native.restore()
+            native.withRotation(rotation, x, y) {
+                drawText(":)", x, y, paint)
+            }
         }
     }
 }
 
 private fun smileRandom(seed: Double, salt: Double): Double {
-    val value = kotlin.math.sin(seed * 127.1 + salt * 311.7) * 43_758.5453
-    return value - kotlin.math.floor(value)
+    val value = sin(seed * 127.1 + salt * 311.7) * 43_758.5453
+    return value - floor(value)
 }

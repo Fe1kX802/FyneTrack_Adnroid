@@ -2,6 +2,15 @@
 
 Все заметные изменения проекта фиксируются здесь.
 
+## [2.3.2] — 2026-12-09
+
+### Build and Kotlin compatibility
+- Исправлено суммирование расходов в аналитике: вместо отсутствующего в Kotlin API `Long.addingReportingOverflow` используется насыщающее сложение через `Math.addExact`.
+- Удалены лишние импорты и устаревшие Compose opt-in-аннотации; стрелки заменены на AutoMirrored-иконки.
+- Обновлены вызовы `Locale`, `delay` и Canvas rotation API.
+- В `SettingsGroup` восстановлен вывод заголовка секции; ранее параметр `title` не использовался.
+- Версия повышена до 2.3.2 (`versionCode = 23200`).
+
 ## [2.3.0] — 2026-12-06
 
 ### Developer mode and diagnostics — 2026-12-06
