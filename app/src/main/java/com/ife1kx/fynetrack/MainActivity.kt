@@ -1102,13 +1102,28 @@ private fun ReportScreen(store: FyneStore, onBack: () -> Unit) {
                                     scope.launch {
                                         generating = true; errorText = null
                                         try {
+                                            check(LocalQwenEngine.hasMemoryHeadroom(context)) {
+                                                "Недостаточно свободной оперативной памяти для локальной модели. Закройте фоновые приложения и повторите попытку."
+                                            }
                                             DeveloperConsole.record("INFO", "Qwen", "Report inference started")
                                             val engine = LocalQwenEngine()
                                             val raw = engine.generate(manager.localModelPath, FinancialReportBuilder.makePrompt(context, stats, store.settings.currency))
                                             generatedReport = FinancialReportBuilder.validate(raw, stats, store.settings.currency)
                                             DeveloperConsole.record("INFO", "Qwen", "Report inference completed")
-                                        } catch (e: Exception) { DeveloperConsole.record("ERROR", "Qwen", "Report inference failed (${e::class.java.simpleName})"); errorText = e.message ?: "Не удалось сгенерировать отчёт" }
-                                        generating = false
+                                        } catch (e: OutOfMemoryError) {
+                                            DeveloperConsole.record("ERROR", "Qwen", "Report inference ran out of memory")
+                                            errorText = "Не хватило оперативной памяти. Закройте фоновые приложения и попробуйте ещё раз."
+                                        } catch (e: Exception) {
+                                            val causedByOom = generateSequence(e as Throwable?) { it.cause }.any { it is OutOfMemoryError }
+                                            DeveloperConsole.record("ERROR", "Qwen", "Report inference failed (${e::class.java.simpleName})")
+                                            errorText = if (causedByOom) {
+                                                "Не хватило оперативной памяти. Закройте фоновые приложения и попробуйте ещё раз."
+                                            } else {
+                                                e.message ?: "Не удалось сгенерировать отчёт"
+                                            }
+                                        } finally {
+                                            generating = false
+                                        }
                                     }
                                 }, enabled = !generating, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = accent)) {
                                     Text(if (generating) "Генерирую…" else "Сформировать нейроотчёт")
