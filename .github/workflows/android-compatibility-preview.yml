@@ -1,0 +1,87 @@
+name: Android compatibility preview
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-test:
+    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'release:') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install JDK 21 for native setup
+        id: jdk21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install JDK 25 for Gradle daemon
+        id: jdk25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK, build tools and NDK
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Test and build standard variant
+        run: ./gradlew --no-daemon testStandardDebugUnitTest assembleStandardDebug
+
+      - name: Prepare llama.kt native runtime
+        env:
+          JDK21_PATH: ${{ steps.jdk21.outputs.path }}
+        run: |
+          PATH="$JDK21_PATH/bin:$PATH" JAVA_HOME="$JDK21_PATH" bash scripts/setup-llama.sh
+
+      - name: Test and build Qwen variant
+        run: ./gradlew --no-daemon testQwenDebugUnitTest assembleQwenDebug
+
+      - name: Prepare installable preview APKs
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/standard/debug/app-standard-debug.apk dist/FyneTrack-2.3.3-standard-debug.apk
+          cp app/build/outputs/apk/qwen/debug/app-qwen-debug.apk dist/FyneTrack-2.3.3-qwen-debug.apk
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: FyneTrack-2.3.3-Android-APKs
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub pre-release
+        if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'release:') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.3.3
+          name: FyneTrack Android 2.3.3 — compatibility preview
+          prerelease: true
+          generate_release_notes: true
+          body: |
+            Тестовая сборка для проверки совместимости.
+
+            В комплекте два APK:
+            - standard: Android 8+, без локального AI runtime.
+            - qwen: Android 10+, ARM64, с локальным Qwen runtime.
+
+            Файл Qwen3-0.6B Q8_0 (~639 МБ) не входит в APK. Он загружается по запросу из приложения с Hugging Face и проверяется по SHA-256.
+
+            APK подписаны временным debug-ключом CI. Это installable preview для тестирования, не production-сборка для RuStore/Google Play. Для production нужен постоянный release keystore.
+          files: dist/*
