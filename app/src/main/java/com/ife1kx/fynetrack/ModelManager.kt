@@ -53,6 +53,7 @@ class ModelManager(context: Context) {
 
     fun delete() {
         cancelled = true
+        activeConnection?.disconnect()
         DeveloperConsole.record("INFO", "Qwen", "Local model deletion requested")
         runCatching { modelFile.delete() }
         runCatching { File(modelFile.parentFile, "${modelFile.name}.part").delete() }
