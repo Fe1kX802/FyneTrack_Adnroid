@@ -4,6 +4,7 @@
 - Added a free-space check before the ~639 MB download; cancellation now closes the active HTTP connection instead of waiting for the read timeout.
 - Expanded compatibility regression tests for Android API 29–37 on ARM64 and the stable Xiaomi/Redmi/POCO launcher entry point.
 - Fixed Android SDK setup in release CI: current command-line tools no longer provide the obsolete `tools` package.
+- The llama.kt setup now builds its Android OpenCL ICD loader (`libOpenCL.so`) before the Qwen native link step; CI exposes the installed Android CMake toolchain on `PATH`.
 - The release workflow builds and tests both `standard` and `qwen` variants before creating a GitHub compatibility preview.
 - Physical smoke tests on Redmi Note 12/12S are still required; unit tests do not replace testing on the handset.
 
