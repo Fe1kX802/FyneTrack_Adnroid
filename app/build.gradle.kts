@@ -11,8 +11,8 @@ android {
         applicationId = "ru.ife1kx.fynetrack"
         minSdk = 26
         targetSdk = 37
-        versionCode = 23300
-        versionName = "2.3.3"
+        versionCode = 23400
+        versionName = "2.3.4"
     }
 
     flavorDimensions += "runtime"
