@@ -74,3 +74,5 @@
 
 
 - CI release preview workflow builds and tests both Android flavors before publishing debug-signed test APKs.
+
+- Release CI fetches the main branch explicitly before building both APK flavors.
