@@ -72,3 +72,5 @@
 - Переключатель нейроотчёта стал заметнее и получил плавно вращающуюся многоцветную градиентную окантовку.
 - Android versionName повышен до 2.3.1, versionCode — до 23100.
 
+
+- CI release preview workflow builds and tests both Android flavors before publishing debug-signed test APKs.
