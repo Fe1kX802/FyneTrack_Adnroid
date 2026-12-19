@@ -63,7 +63,7 @@ jobs:
       - name: Verify that the AI model is not bundled in either APK
         run: |
           for apk in app/build/outputs/apk/standard/debug/app-standard-debug.apk app/build/outputs/apk/qwen/debug/app-qwen-debug.apk; do
-            if unzip -l "$apk" | grep -Eiq '\.gguf; then
+            if unzip -l "$apk" | grep -Eiq '\.gguf$'; then
               echo "A GGUF model must not be bundled in the APK: $apk"
               exit 1
             fi
