@@ -68,7 +68,7 @@ class ModelManager(context: Context) {
             if (!parent.exists() && !parent.mkdirs()) error("Не удалось создать каталог для модели")
             val requiredSpace = expectedBytes + 32L * 1024L * 1024L
             if (parent.usableSpace < requiredSpace) {
-                error("Для загрузки модели нужно не менее 671 МБ свободного места во внутренней памяти устройства.")
+                error("Для загрузки модели нужно не менее 673 МБ свободного места во внутренней памяти устройства.")
             }
             connection = (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 30_000
