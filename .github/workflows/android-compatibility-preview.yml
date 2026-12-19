@@ -46,7 +46,7 @@ jobs:
       - name: Install Android SDK, build tools and NDK
         run: |
           yes | sdkmanager --licenses
-          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+          sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
 
       - name: Test and build standard variant
         run: ./gradlew --no-daemon testStandardDebugUnitTest assembleStandardDebug
