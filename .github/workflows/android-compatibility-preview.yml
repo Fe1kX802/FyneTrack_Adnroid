@@ -51,6 +51,17 @@ jobs:
       - name: Test and build standard variant
         run: ./gradlew --no-daemon testStandardDebugUnitTest assembleStandardDebug
 
+      - name: Add Android NDK shader compiler to PATH
+        run: |
+          NDK_ROOT="$ANDROID_HOME/ndk/27.2.12479018"
+          GLSLC="$(find "$NDK_ROOT" -type f -name glslc -print -quit)"
+          if [ -z "$GLSLC" ]; then
+            echo "::error::glslc was not found inside Android NDK 27.2.12479018"
+            exit 1
+          fi
+          echo "$(dirname "$GLSLC")" >> "$GITHUB_PATH"
+          "$GLSLC" --version
+
       - name: Prepare llama.kt native runtime
         env:
           JDK21_PATH: ${{ steps.jdk21.outputs.path }}
