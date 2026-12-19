@@ -15,18 +15,36 @@ class DeviceCompatibilityTest {
     }
 
     @Test
-    fun redmiNote12sRuntimeRequirementsAreSupported() {
-        // Redmi Note 12S: Android 13 / API 33 and 64-bit ARM.
-        assertTrue(LocalQwenEngine.isSupportedDevice(33, arrayOf("arm64-v8a")))
-        assertEquals(
-            "Stable",
-            LauncherIconManager.resolveAlias(
-                AppSettings(),
-                systemDark = false,
-                manufacturer = "Xiaomi",
-                brand = "Redmi"
+    fun redmiNote12FamilyAndroidApiLevelsSupportQwenOnArm64() {
+        // Redmi Note 12 family variants ship with Android 12+ and 64-bit ARM.
+        (29..37).forEach { api ->
+            assertTrue(
+                "Qwen runtime should accept Android API $api on ARM64",
+                LocalQwenEngine.isSupportedDevice(api, arrayOf("arm64-v8a"))
             )
-        )
+        }
+        assertFalse(LocalQwenEngine.isSupportedDevice(28, arrayOf("arm64-v8a")))
+        assertFalse(LocalQwenEngine.isSupportedDevice(33, arrayOf("armeabi-v7a")))
+    }
+
+    @Test
+    fun redmiAndPocoUseStableLauncherEntryPoint() {
+        listOf(
+            "Xiaomi" to "Redmi",
+            "Redmi" to "Redmi",
+            "Xiaomi" to "POCO",
+            "POCO" to "POCO"
+        ).forEach { (manufacturer, brand) ->
+            assertEquals(
+                "Stable",
+                LauncherIconManager.resolveAlias(
+                    AppSettings(),
+                    systemDark = false,
+                    manufacturer = manufacturer,
+                    brand = brand
+                )
+            )
+        }
     }
 
     @Test
