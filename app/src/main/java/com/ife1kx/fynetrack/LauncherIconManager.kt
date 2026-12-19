@@ -3,11 +3,23 @@ package com.ife1kx.fynetrack
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 
 object LauncherIconManager {
-    private val aliases = listOf("Orange", "Blue", "Purple", "Green", "Pink", "Cyan", "Light", "Dark")
+    private val aliases = listOf("Stable", "Orange", "Blue", "Purple", "Green", "Pink", "Cyan", "Light", "Dark")
 
-    internal fun resolveAlias(settings: AppSettings, systemDark: Boolean): String {
+    internal fun usesStableLauncher(manufacturer: String, brand: String): Boolean {
+        val identity = "$manufacturer $brand".lowercase()
+        return listOf("xiaomi", "redmi", "poco").any(identity::contains)
+    }
+
+    internal fun resolveAlias(
+        settings: AppSettings,
+        systemDark: Boolean,
+        manufacturer: String = "",
+        brand: String = ""
+    ): String {
+        if (usesStableLauncher(manufacturer, brand)) return "Stable"
         return when (settings.iconColorMode) {
             IconColorMode.LIGHT -> "Light"
             IconColorMode.DARK -> "Dark"
@@ -21,7 +33,7 @@ object LauncherIconManager {
     }
 
     fun update(context: Context, settings: AppSettings, systemDark: Boolean) {
-        val selected = resolveAlias(settings, systemDark)
+        val selected = resolveAlias(settings, systemDark, Build.MANUFACTURER, Build.BRAND)
         val packageManager = context.packageManager
         packageManager.setComponentEnabledSetting(
             ComponentName(context, "${context.packageName}.Launcher$selected"),
