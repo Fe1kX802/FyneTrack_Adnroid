@@ -1,5 +1,6 @@
 package com.ife1kx.fynetrack
 
+import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
@@ -135,8 +136,28 @@ class ModelManager(context: Context) {
 
 class LocalQwenEngine {
     companion object {
+        internal fun isSupportedDevice(sdkInt: Int, supportedAbis: Array<String>): Boolean =
+            sdkInt >= 29 && supportedAbis.any { it.equals("arm64-v8a", true) }
+
         fun isSupportedDevice(): Boolean =
-            Build.VERSION.SDK_INT >= 29 && Build.SUPPORTED_ABIS.any { it.equals("arm64-v8a", true) }
+            isSupportedDevice(Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS)
+
+        internal fun hasMemoryHeadroom(
+            totalRamBytes: Long,
+            availableRamBytes: Long,
+            lowMemory: Boolean
+        ): Boolean {
+            val gib = 1024L * 1024L * 1024L
+            return !lowMemory && totalRamBytes >= 4L * gib && availableRamBytes >= gib
+        }
+
+        fun hasMemoryHeadroom(context: Context): Boolean {
+            val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                ?: return false
+            val memoryInfo = ActivityManager.MemoryInfo()
+            activityManager.getMemoryInfo(memoryInfo)
+            return hasMemoryHeadroom(memoryInfo.totalMem, memoryInfo.availMem, memoryInfo.lowMemory)
+        }
 
         fun isAvailable(): Boolean {
             if (!isSupportedDevice()) return false
