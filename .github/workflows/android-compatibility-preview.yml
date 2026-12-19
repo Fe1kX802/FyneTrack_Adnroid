@@ -2,7 +2,7 @@ name: Android compatibility preview
 
 on:
   push:
-    branches: [main]
+    branches: ["**"]
   workflow_dispatch:
 
 permissions:
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build-and-test:
-    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'release:') }}
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref_name != 'main' || startsWith(github.event.head_commit.message, 'release:'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -19,7 +19,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           curl -fL -H "Authorization: Bearer $GH_TOKEN" \
-            "https://api.github.com/repos/Fe1kX802/FyneTrack_Adnroid/tarball/main" \
+            "https://api.github.com/repos/Fe1kX802/FyneTrack_Adnroid/tarball/$GITHUB_SHA" \
             -o source.tar.gz
           tar -xzf source.tar.gz --strip-components=1
           rm source.tar.gz
@@ -103,7 +103,7 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub pre-release
-        if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'release:') }}
+        if: ${{ github.ref_name == 'main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'release:')) }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v2.3.4
