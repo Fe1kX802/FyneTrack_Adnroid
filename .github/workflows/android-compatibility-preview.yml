@@ -60,7 +60,14 @@ jobs:
             exit 1
           fi
           echo "$(dirname "$GLSLC")" >> "$GITHUB_PATH"
+          CMAKE_DIR="$ANDROID_HOME/cmake/3.22.1/bin"
+          if [ ! -x "$CMAKE_DIR/cmake" ]; then
+            echo "::error::Android CMake 3.22.1 was not found at $CMAKE_DIR"
+            exit 1
+          fi
+          echo "$CMAKE_DIR" >> "$GITHUB_PATH"
           "$GLSLC" --version
+          "$CMAKE_DIR/cmake" --version
 
       - name: Prepare llama.kt native runtime
         env:
