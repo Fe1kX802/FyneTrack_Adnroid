@@ -26,20 +26,20 @@ jobs:
 
       - name: Install JDK 21 for native setup
         id: jdk21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Install JDK 25 for Gradle daemon
         id: jdk25
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '25'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
 
@@ -63,48 +63,7 @@ jobs:
       - name: Verify that the AI model is not bundled in either APK
         run: |
           for apk in app/build/outputs/apk/standard/debug/app-standard-debug.apk app/build/outputs/apk/qwen/debug/app-qwen-debug.apk; do
-            if unzip -l "$apk" | grep -Eiq '\.gguf$'; then
-              echo "A GGUF model must not be bundled in the APK: $apk"
-              exit 1
-            fi
-          done
-
-      - name: Prepare installable preview APKs
-        run: |
-          mkdir -p dist
-          cp app/build/outputs/apk/standard/debug/app-standard-debug.apk dist/FyneTrack-2.3.4-standard-debug.apk
-          cp app/build/outputs/apk/qwen/debug/app-qwen-debug.apk dist/FyneTrack-2.3.4-qwen-debug.apk
-          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
-
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: FyneTrack-2.3.4-Android-APKs
-          path: dist/*
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Publish GitHub pre-release
-        if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'release:') }}
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v2.3.4
-          name: FyneTrack Android 2.3.4 — compatibility preview
-          prerelease: true
-          generate_release_notes: true
-          body: |
-            Тестовая сборка FyneTrack 2.3.4 для проверки совместимости.
-
-            В комплекте два APK:
-            - standard: Android 8+, multi-ABI, без локального AI runtime.
-            - qwen: Android 10+, ARM64, с локальным Qwen runtime.
-
-            Файл Qwen3-0.6B Q8_0 (~639 МБ) не входит ни в один APK. Он загружается по запросу после нажатия кнопки в приложении с Hugging Face, проверяется по размеру и SHA-256, а генерация отчёта выполняется локально.
-
-            CI запускает unit-тесты и собирает оба варианта. Проверки включают API/ABI-гейты и launcher-маршрут Xiaomi/Redmi/POCO, но не заменяют физический smoke test на Redmi Note 12/12S.
-
-            APK подписаны временным debug-ключом CI. Это GitHub compatibility preview для установки и проверки, не production-сборка для RuStore/Google Play. Для production нужен постоянный release keystore и отдельная release-подпись.
-          files: dist/*; then
+            if unzip -l "$apk" | grep -Eiq '\\.gguf$'; then
               echo "A GGUF model must not be bundled in the APK: $apk"
               exit 1
             fi
