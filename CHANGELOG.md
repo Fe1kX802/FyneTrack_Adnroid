@@ -1,3 +1,11 @@
+## 2.3.3 — Compatibility preview
+
+- Qwen GGUF remains an on-demand Hugging Face download; the model file is not bundled into the APK. The downloaded file is checked by exact size and SHA-256.
+- Added a stable launcher entry for Xiaomi/Redmi/POCO devices to avoid relying on dynamically switched launcher aliases on those launchers.
+- Added a RAM headroom check before local inference and a user-visible out-of-memory fallback instead of allowing an inference OOM to crash the app.
+- Bumped Android version to 2.3.3 (23300).
+- Added compatibility regression tests and a CI workflow for standard and Qwen variants.
+
 # Changelog
 
 Все заметные изменения проекта фиксируются здесь.
