@@ -22,6 +22,7 @@ sealed class ModelState {
 class ModelManager(context: Context) {
     private val modelFile = File(context.filesDir, "models/qwen3-0.6b-q8_0.gguf")
     @Volatile private var cancelled = false
+    @Volatile private var activeConnection: HttpURLConnection? = null
     val localModelPath: String get() = modelFile.absolutePath
     private val expectedBytes = 639_446_688L
     private val expectedSha256 = "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"
@@ -46,6 +47,7 @@ class ModelManager(context: Context) {
 
     fun cancel() {
         cancelled = true
+        activeConnection?.disconnect()
         DeveloperConsole.record("INFO", "Qwen", "Model download cancellation requested")
     }
 
@@ -59,16 +61,24 @@ class ModelManager(context: Context) {
     suspend fun download(onProgress: (ModelState) -> Unit) = withContext(Dispatchers.IO) {
         cancelled = false
         DeveloperConsole.record("INFO", "Qwen", "Model download started")
-        modelFile.parentFile?.mkdirs()
-        val temp = File(modelFile.parentFile, "${modelFile.name}.part")
+        val parent = modelFile.parentFile ?: error("Не удалось определить каталог модели")
+        val temp = File(parent, "${modelFile.name}.part")
         var connection: HttpURLConnection? = null
         try {
-            connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 20_000
-                readTimeout = 60_000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "FyneTrack-Android")
+            if (!parent.exists() && !parent.mkdirs()) error("Не удалось создать каталог для модели")
+            val requiredSpace = expectedBytes + 32L * 1024L * 1024L
+            if (parent.usableSpace < requiredSpace) {
+                error("Для загрузки модели нужно не менее 671 МБ свободного места во внутренней памяти устройства.")
             }
+            connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 30_000
+                readTimeout = 90_000
+                instanceFollowRedirects = true
+                useCaches = false
+                setRequestProperty("User-Agent", "FyneTrack-Android")
+                setRequestProperty("Accept-Encoding", "identity")
+            }
+            activeConnection = connection
             connection.connect()
             if (connection.responseCode !in 200..299) error("Сервер вернул HTTP ${connection.responseCode}")
             val contentLength = connection.getHeaderFieldLong("Content-Length", -1L)
@@ -110,13 +120,19 @@ class ModelManager(context: Context) {
             temp.delete()
             withContext(Dispatchers.Main) { onProgress(ModelState.NotDownloaded) }
         } catch (e: Exception) {
-            DeveloperConsole.record("ERROR", "Qwen", "Model download failed (${e::class.java.simpleName})")
             temp.delete()
-            withContext(Dispatchers.Main) {
-                onProgress(ModelState.Failed(e.message ?: "Не удалось загрузить модель"))
+            if (cancelled || e is InterruptedException) {
+                DeveloperConsole.record("INFO", "Qwen", "Model download cancelled")
+                withContext(Dispatchers.Main) { onProgress(ModelState.NotDownloaded) }
+            } else {
+                DeveloperConsole.record("ERROR", "Qwen", "Model download failed (${e::class.java.simpleName})")
+                withContext(Dispatchers.Main) {
+                    onProgress(ModelState.Failed(e.message ?: "Не удалось загрузить модель"))
+                }
             }
         } finally {
             connection?.disconnect()
+            if (activeConnection === connection) activeConnection = null
         }
     }
 
