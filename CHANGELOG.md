@@ -5,6 +5,11 @@
 - Expanded compatibility regression tests for Android API 29–37 on ARM64 and the stable Xiaomi/Redmi/POCO launcher entry point.
 - Fixed Android SDK setup in release CI: current command-line tools no longer provide the obsolete `tools` package.
 - The llama.kt setup now builds its Android OpenCL ICD loader (`libOpenCL.so`) before the Qwen native link step; CI exposes the installed Android CMake toolchain on `PATH`.
+- Qwen now produces only recommendations and a conclusion; the application keeps the summary, savings, overruns, and partial-month trend deterministic in Kotlin.
+- Added strict Qwen JSON validation, prompt-token budgeting for the 2048-token context, and checks for llama.cpp completion failure/truncation.
+- Changed the Qwen native target to baseline ARMv8-A so Snapdragon 685 Cortex-A73/A53 devices such as Redmi Note 12 4G do not require ARMv8.2 DotProd instructions.
+- Lowered the RAM admission threshold to 3.5 GiB reported total RAM plus 1 GiB available RAM to support nominal 4 GB devices with reserved system memory.
+- Added regression tests for the pinned llama.kt reflection contract and deterministic report validation.
 - Fixed the local Qwen reflection bridge to pass `nUbatch` as an integer and construct the five-argument `ChatMessage` used by the pinned llama.kt API; added an API-contract regression test.
 - The release workflow builds and tests both `standard` and `qwen` variants before creating a GitHub compatibility preview.
 - Physical smoke tests on Redmi Note 12/12S are still required; unit tests do not replace testing on the handset.
