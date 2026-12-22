@@ -6,6 +6,7 @@ import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.lang.reflect.InvocationTargetException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -159,8 +160,15 @@ class LocalQwenEngine {
         fun isSupportedDevice(): Boolean =
             isSupportedDevice(Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS)
 
+        private const val CONTEXT_TOKENS = 2048
+        private const val OUTPUT_TOKENS = 384
+        private const val CONTEXT_SAFETY_TOKENS = 64
+
+        internal fun maxPromptTokens(): Int =
+            CONTEXT_TOKENS - OUTPUT_TOKENS - CONTEXT_SAFETY_TOKENS
+
         internal fun llamaLoadArguments(modelPath: String): Array<Any?> = arrayOf(
-            modelPath, 0, 2048, 0, null, null, null, null, 0, 0, 0, null, null
+            modelPath, 0, CONTEXT_TOKENS, 0, null, null, null, null, 0, 0, 0, null, null
         )
 
         internal fun createChatMessage(messageClass: Class<*>, prompt: String): Any {
@@ -199,30 +207,45 @@ class LocalQwenEngine {
 
     suspend fun generate(modelPath: String, prompt: String): String = withContext(Dispatchers.IO) {
         check(isSupportedDevice()) { "Локальный Qwen требует Android 10 или новее и устройство ARM64." }
+        val modelFile = File(modelPath)
+        check(modelFile.isFile && modelFile.length() > 0L) {
+            "Файл модели не найден. Проверьте загрузку Qwen и попробуйте ещё раз."
+        }
         val engineClass = runCatching { Class.forName("com.tensai.llamakt.LlamaEngine") }.getOrElse {
             error("Нативный движок llama.kt не подключён. Выполните scripts/setup-llama.sh и пересоберите приложение.")
         }
         val engine = engineClass.getDeclaredConstructor().newInstance()
+        var loaded = false
         try {
             val load = engineClass.methods.firstOrNull { it.name == "load" && it.parameterCount == 13 }
                 ?: error("Несовместимая версия llama.kt: не найден LlamaEngine.load")
-            load.invoke(engine, *llamaLoadArguments(modelPath))
+            invokeReflectively(load, engine, *llamaLoadArguments(modelPath))
+            loaded = true
 
-            val messageClass = Class.forName("com.tensai.llamakt.ChatMessage")
+            val messageClass = Class.forName("com.tensai.llamakt.ChatMessage", false, engineClass.classLoader)
             val message = createChatMessage(messageClass, prompt)
             val format = engineClass.methods.firstOrNull { it.name == "formatChat" && it.parameterCount == 2 }
                 ?: error("Несовместимая версия llama.kt: не найден formatChat")
-            val formatted = format.invoke(engine, listOf(message), false) as? String
+            val formatted = invokeReflectively(format, engine, listOf(message), false) as? String
                 ?: error("Не удалось подготовить prompt")
 
-            val paramsClass = Class.forName("com.tensai.llamakt.SamplingParams")
+            val tokenize = engineClass.methods.firstOrNull {
+                it.name == "tokenize" && it.parameterCount == 1 && it.parameterTypes[0] == String::class.java
+            } ?: error("Несовместимая версия llama.kt: не найден tokenize")
+            val promptTokens = invokeReflectively(tokenize, engine, formatted) as? IntArray
+                ?: error("Не удалось определить размер prompt")
+            check(promptTokens.size <= maxPromptTokens()) {
+                "Отчёт слишком объёмный для локальной модели. Сократите число категорий или записей в выбранном месяце."
+            }
+
+            val paramsClass = Class.forName("com.tensai.llamakt.SamplingParams", false, engineClass.classLoader)
             val paramsConstructor = paramsClass.constructors.firstOrNull { it.parameterCount == 10 }
                 ?: error("Несовместимая версия llama.kt: не найден SamplingParams")
             val params = paramsConstructor.newInstance(
-                384, 0.25f, 40, 0.90f, 0.05f, emptyList<String>(), 0, 1.12f, 64, true
+                OUTPUT_TOKENS, 0.25f, 40, 0.90f, 0.05f, emptyList<String>(), 0, 1.12f, 64, true
             )
 
-            val callbackClass = Class.forName("com.tensai.llamakt.TokenCallback")
+            val callbackClass = Class.forName("com.tensai.llamakt.TokenCallback", false, engineClass.classLoader)
             val output = StringBuilder()
             val callback = java.lang.reflect.Proxy.newProxyInstance(
                 callbackClass.classLoader,
@@ -233,15 +256,44 @@ class LocalQwenEngine {
                 }
                 null
             }
-            val completion = engineClass.methods.firstOrNull { it.name == "completion" && it.parameterCount == 4 }
-                ?: error("Несовместимая версия llama.kt: не найден completion")
-            engineClass.methods.firstOrNull { it.name == "resetInterrupt" && it.parameterCount == 0 }
-                ?.invoke(engine)
-            completion.invoke(engine, formatted, params, callback, null)
+            val completion = engineClass.methods.firstOrNull {
+                it.name == "completion" && it.parameterCount == 4
+            } ?: error("Несовместимая версия llama.kt: не найден completion")
+            val resetInterrupt = engineClass.methods.firstOrNull {
+                it.name == "resetInterrupt" && it.parameterCount == 0
+            } ?: error("Несовместимая версия llama.kt: не найден resetInterrupt")
+            invokeReflectively(resetInterrupt, engine)
+            val sampledTokens = invokeReflectively(completion, engine, formatted, params, callback, null) as? Int
+                ?: error("Нативный движок вернул некорректный статус генерации")
+            check(sampledTokens > 0) {
+                "Qwen не смогла начать генерацию. Проверьте размер отчёта и свободную память."
+            }
+            check(sampledTokens < OUTPUT_TOKENS) {
+                "Qwen не завершила ответ в пределах лимита токенов. Повторите создание отчёта."
+            }
 
             output.toString().trim().ifBlank { error("Модель не вернула текст отчёта") }
         } finally {
-            engineClass.methods.firstOrNull { it.name == "free" && it.parameterCount == 0 }?.invoke(engine)
+            if (loaded) {
+                engineClass.methods.firstOrNull { it.name == "free" && it.parameterCount == 0 }?.let { free ->
+                    runCatching { invokeReflectively(free, engine) }
+                        .onFailure {
+                            DeveloperConsole.record("ERROR", "Qwen", "Native engine cleanup failed (${it::class.java.simpleName})")
+                        }
+                }
+            }
+        }
+    }
+
+    private fun invokeReflectively(
+        method: java.lang.reflect.Method,
+        receiver: Any,
+        vararg arguments: Any?
+    ): Any? {
+        return try {
+            method.invoke(receiver, *arguments)
+        } catch (error: InvocationTargetException) {
+            throw error.targetException
         }
     }
 }
