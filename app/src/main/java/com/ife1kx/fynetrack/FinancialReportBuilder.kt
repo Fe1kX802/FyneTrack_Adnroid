@@ -65,7 +65,7 @@ object FinancialReportBuilder {
             $masterPrompt
 
             Сформируй только рекомендации по контролю затрат и итоговое заключение на основе данных FyneTrack. Все числовые показатели и статусы категорий уже рассчитаны приложением: не пересчитывай и не переопределяй их. Для незавершённого месяца используй только сопоставимые данные по прошедшим дням и явно укажи, что оценка предварительная.
-            ${payload.toString(2)}
+            ${payload.toString()}
         """.trimIndent()
     }
 
@@ -112,7 +112,8 @@ object FinancialReportBuilder {
 
     private fun JSONArray.toStringList(): List<String> = buildList {
         for (i in 0 until length()) {
-            val value = opt(i) as? String ?: continue
+            val value = opt(i) as? String
+                ?: throw IllegalStateException("Qwen вернула рекомендацию в неподдерживаемом формате.")
             value.trim().takeIf { it.isNotEmpty() }?.take(500)?.let(::add)
         }
     }
