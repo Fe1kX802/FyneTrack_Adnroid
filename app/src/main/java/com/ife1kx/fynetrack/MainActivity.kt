@@ -1100,7 +1100,7 @@ private fun ReportScreen(store: FyneStore, onBack: () -> Unit) {
                                 Text("Qwen установлена и готова к работе.", fontSize = 11.sp, color = Color(0xFF29956B))
                                 Button(onClick = {
                                     scope.launch {
-                                        generating = true; errorText = null
+                                        generating = true; errorText = null; generatedReport = null
                                         try {
                                             check(LocalQwenEngine.hasMemoryHeadroom(context)) {
                                                 "Недостаточно свободной оперативной памяти для локальной модели. Закройте фоновые приложения и повторите попытку."
