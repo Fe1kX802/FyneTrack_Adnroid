@@ -82,7 +82,7 @@ class DeviceCompatibilityTest {
             Class.forName("com.tensai.llamakt.LlamaEngine", false, javaClass.classLoader)
         }.getOrElse {
             if (BuildConfig.FLAVOR == "qwen") {
-                throw AssertionError("Qwen flavor must include the pinned llama.kt runtime", it)
+                throw IllegalStateException("Qwen flavor must include the pinned llama.kt runtime", it)
             }
             return
         }
