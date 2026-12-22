@@ -58,10 +58,11 @@ class DeviceCompatibilityTest {
     }
 
     @Test
-    fun inferenceRequiresThreeAndHalfGiBTotalAndOneGiBAvailableRam() {
+    fun inferenceAllowsFourGbDevicesWithOneGiBAvailableRam() {
         val gib = 1024L * 1024L * 1024L
-        assertTrue(LocalQwenEngine.hasMemoryHeadroom(7L * gib / 2L, 2L * gib, false))
+        assertTrue(LocalQwenEngine.hasMemoryHeadroom(3L * gib, 2L * gib, false))
         assertTrue(LocalQwenEngine.hasMemoryHeadroom(6L * gib, 2L * gib, false))
+        assertFalse(LocalQwenEngine.hasMemoryHeadroom(3L * gib - 1, 2L * gib, false))
         assertFalse(LocalQwenEngine.hasMemoryHeadroom(3L * gib, 2L * gib, false))
         assertFalse(LocalQwenEngine.hasMemoryHeadroom(6L * gib, gib - 1, false))
         assertFalse(LocalQwenEngine.hasMemoryHeadroom(6L * gib, 2L * gib, true))
