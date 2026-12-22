@@ -64,7 +64,7 @@ object FinancialReportBuilder {
         return """
             $masterPrompt
 
-            Подготовь развёрнутый отчёт по следующим данным FyneTrack. Все числовые показатели и статусы категорий уже рассчитаны приложением. Никогда не меняй знак отклонения и статус. Отрицательная разница означает экономию, положительная — перерасход. Для текущего незавершённого месяца используй только сопоставимые данные по прошедшим дням и явно укажи, что итог предварительный.
+            Сформируй только рекомендации по контролю затрат и итоговое заключение на основе данных FyneTrack. Все числовые показатели и статусы категорий уже рассчитаны приложением: не пересчитывай и не переопределяй их. Для незавершённого месяца используй только сопоставимые данные по прошедшим дням и явно укажи, что оценка предварительная.
             ${payload.toString(2)}
         """.trimIndent()
     }
@@ -73,12 +73,6 @@ object FinancialReportBuilder {
         val cleaned = raw.replace("```json", "", ignoreCase = true)
             .replace("```", "")
             .trim()
-        val decoded = runCatching {
-            val first = cleaned.indexOf('{')
-            val last = cleaned.lastIndexOf('}')
-            require(first >= 0 && last >= first)
-            JSONObject(cleaned.substring(first, last + 1))
-        }.getOrNull()
         val decoded = runCatching {
             val first = cleaned.indexOf('{')
             val last = cleaned.lastIndexOf('}')
