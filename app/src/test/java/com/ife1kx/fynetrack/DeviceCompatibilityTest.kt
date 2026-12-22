@@ -70,7 +70,9 @@ class DeviceCompatibilityTest {
         val args = LocalQwenEngine.llamaLoadArguments("model.gguf")
         assertEquals(13, args.size)
         assertEquals("model.gguf", args[0])
+        assertEquals(2048, args[2])
         assertEquals(0, args[10])
+        assertEquals(1600, LocalQwenEngine.maxPromptTokens())
         assertTrue(args[10] is Int)
     }
 
@@ -111,7 +113,18 @@ class DeviceCompatibilityTest {
         val samplingClass = Class.forName("com.tensai.llamakt.SamplingParams", false, engineClass.classLoader)
         assertTrue(samplingClass.constructors.any { it.parameterCount == 10 })
         assertTrue(engineClass.methods.any { it.name == "formatChat" && it.parameterCount == 2 })
-        assertTrue(engineClass.methods.any { it.name == "completion" && it.parameterCount == 4 })
+        val completion = engineClass.methods.firstOrNull { it.name == "completion" && it.parameterCount == 4 }
+        assertNotNull(completion)
+        assertEquals(Int::class.javaPrimitiveType, requireNotNull(completion).returnType)
+
+        val tokenize = engineClass.methods.firstOrNull {
+            it.name == "tokenize" && it.parameterCount == 1 && it.parameterTypes[0] == String::class.java
+        }
+        assertNotNull(tokenize)
+
+        val callbackClass = Class.forName("com.tensai.llamakt.TokenCallback", false, engineClass.classLoader)
+        assertTrue(callbackClass.isInterface)
+        assertTrue(callbackClass.methods.any { it.name == "onToken" && it.parameterCount == 1 })
     }
 
 }
