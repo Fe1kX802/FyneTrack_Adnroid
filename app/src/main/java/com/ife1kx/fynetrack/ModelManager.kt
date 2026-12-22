@@ -188,7 +188,7 @@ class LocalQwenEngine {
             lowMemory: Boolean
         ): Boolean {
             val gib = 1024L * 1024L * 1024L
-            return !lowMemory && totalRamBytes >= 4L * gib && availableRamBytes >= gib
+            return !lowMemory && totalRamBytes >= 7L * gib / 2L && availableRamBytes >= gib
         }
 
         fun hasMemoryHeadroom(context: Context): Boolean {
