@@ -159,6 +159,21 @@ class LocalQwenEngine {
         fun isSupportedDevice(): Boolean =
             isSupportedDevice(Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS)
 
+        internal fun llamaLoadArguments(modelPath: String): Array<Any?> = arrayOf(
+            modelPath, 0, 2048, 0, null, null, null, null, 0, 0, 0, null, null
+        )
+
+        internal fun createChatMessage(messageClass: Class<*>, prompt: String): Any {
+            val constructor = messageClass.getConstructor(
+                String::class.java,
+                String::class.java,
+                java.util.List::class.java,
+                String::class.java,
+                String::class.java
+            )
+            return constructor.newInstance("user", prompt, emptyList<Any>(), null, "")
+        }
+
         internal fun hasMemoryHeadroom(
             totalRamBytes: Long,
             availableRamBytes: Long,
@@ -191,11 +206,10 @@ class LocalQwenEngine {
         try {
             val load = engineClass.methods.firstOrNull { it.name == "load" && it.parameterCount == 13 }
                 ?: error("Несовместимая версия llama.kt: не найден LlamaEngine.load")
-            load.invoke(engine, modelPath, 0, 2048, 0, null, null, null, null, 0, 0, null, null, null)
+            load.invoke(engine, *llamaLoadArguments(modelPath))
 
             val messageClass = Class.forName("com.tensai.llamakt.ChatMessage")
-            val message = messageClass.getConstructor(String::class.java, String::class.java)
-                .newInstance("user", prompt)
+            val message = createChatMessage(messageClass, prompt)
             val format = engineClass.methods.firstOrNull { it.name == "formatChat" && it.parameterCount == 2 }
                 ?: error("Несовместимая версия llama.kt: не найден formatChat")
             val formatted = format.invoke(engine, listOf(message), false) as? String
