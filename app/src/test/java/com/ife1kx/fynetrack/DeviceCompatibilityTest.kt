@@ -80,7 +80,12 @@ class DeviceCompatibilityTest {
     fun llamaKtReflectionContractMatchesPinnedRuntimeWhenPresent() {
         val engineClass = runCatching {
             Class.forName("com.tensai.llamakt.LlamaEngine", false, javaClass.classLoader)
-        }.getOrNull() ?: return
+        }.getOrElse {
+            if (BuildConfig.FLAVOR == "qwen") {
+                throw AssertionError("Qwen flavor must include the pinned llama.kt runtime", it)
+            }
+            return
+        }
 
         val load = engineClass.methods.firstOrNull { it.name == "load" && it.parameterCount == 13 }
         assertNotNull(load)
@@ -112,15 +117,21 @@ class DeviceCompatibilityTest {
 
         val samplingClass = Class.forName("com.tensai.llamakt.SamplingParams", false, engineClass.classLoader)
         assertTrue(samplingClass.constructors.any { it.parameterCount == 10 })
-        assertTrue(engineClass.methods.any { it.name == "formatChat" && it.parameterCount == 2 })
+        val format = engineClass.methods.firstOrNull { it.name == "formatChat" && it.parameterCount == 2 }
+        assertNotNull(format)
+        assertEquals(String::class.java, requireNotNull(format).returnType)
         val completion = engineClass.methods.firstOrNull { it.name == "completion" && it.parameterCount == 4 }
         assertNotNull(completion)
         assertEquals(Int::class.javaPrimitiveType, requireNotNull(completion).returnType)
+        assertEquals(String::class.java, completion.parameterTypes[0])
+        assertEquals("com.tensai.llamakt.SamplingParams", completion.parameterTypes[1].name)
+        assertEquals("com.tensai.llamakt.TokenCallback", completion.parameterTypes[2].name)
 
         val tokenize = engineClass.methods.firstOrNull {
             it.name == "tokenize" && it.parameterCount == 1 && it.parameterTypes[0] == String::class.java
         }
         assertNotNull(tokenize)
+        assertEquals(IntArray::class.java, requireNotNull(tokenize).returnType)
 
         val callbackClass = Class.forName("com.tensai.llamakt.TokenCallback", false, engineClass.classLoader)
         assertTrue(callbackClass.isInterface)
