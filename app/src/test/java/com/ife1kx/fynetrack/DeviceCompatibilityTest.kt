@@ -2,6 +2,7 @@ package com.ife1kx.fynetrack
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -64,4 +65,53 @@ class DeviceCompatibilityTest {
         assertFalse(LocalQwenEngine.hasMemoryHeadroom(6L * gib, gib - 1, false))
         assertFalse(LocalQwenEngine.hasMemoryHeadroom(6L * gib, 2L * gib, true))
     }
+    @Test
+    fun llamaLoadArgumentsProvideAllRequiredPrimitiveValues() {
+        val args = LocalQwenEngine.llamaLoadArguments("model.gguf")
+        assertEquals(13, args.size)
+        assertEquals("model.gguf", args[0])
+        assertEquals(0, args[10])
+        assertTrue(args[10] is Int)
+    }
+
+    @Test
+    fun llamaKtReflectionContractMatchesPinnedRuntimeWhenPresent() {
+        val engineClass = runCatching {
+            Class.forName("com.tensai.llamakt.LlamaEngine", false, javaClass.classLoader)
+        }.getOrNull() ?: return
+
+        val load = engineClass.methods.firstOrNull { it.name == "load" && it.parameterCount == 13 }
+        assertNotNull(load)
+        val loadMethod = requireNotNull(load)
+        val args = LocalQwenEngine.llamaLoadArguments("model.gguf")
+        assertEquals(loadMethod.parameterCount, args.size)
+
+        val wrappers = mapOf(
+            Int::class.javaPrimitiveType to Int::class.javaObjectType,
+            Boolean::class.javaPrimitiveType to Boolean::class.javaObjectType,
+            Float::class.javaPrimitiveType to Float::class.javaObjectType,
+            Long::class.javaPrimitiveType to Long::class.javaObjectType
+        )
+        loadMethod.parameterTypes.forEachIndexed { index, parameterType ->
+            val argument = args[index]
+            if (argument == null) {
+                assertFalse("Argument $index cannot be null", parameterType.isPrimitive)
+            } else {
+                val expectedType = wrappers[parameterType] ?: parameterType
+                assertTrue(
+                    "Argument $index must match ${parameterType.name}",
+                    expectedType.isAssignableFrom(argument.javaClass)
+                )
+            }
+        }
+
+        val messageClass = Class.forName("com.tensai.llamakt.ChatMessage", false, engineClass.classLoader)
+        assertNotNull(LocalQwenEngine.createChatMessage(messageClass, "test prompt"))
+
+        val samplingClass = Class.forName("com.tensai.llamakt.SamplingParams", false, engineClass.classLoader)
+        assertTrue(samplingClass.constructors.any { it.parameterCount == 10 })
+        assertTrue(engineClass.methods.any { it.name == "formatChat" && it.parameterCount == 2 })
+        assertTrue(engineClass.methods.any { it.name == "completion" && it.parameterCount == 4 })
+    }
+
 }
