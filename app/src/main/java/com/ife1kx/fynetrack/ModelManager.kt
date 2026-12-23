@@ -216,7 +216,7 @@ class LocalQwenEngine {
             val constructor = messageClass.getConstructor(
                 String::class.java,
                 String::class.java,
-                java.util.List::class.java,
+                kotlin.collections.List::class.java,
                 String::class.java,
                 String::class.java
             )
