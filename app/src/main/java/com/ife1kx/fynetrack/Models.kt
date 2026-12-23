@@ -196,3 +196,21 @@ private fun saturatedDifference(lhs: Long, rhs: Long): Long {
 private fun safeAbs(value: Long): Long = if (value == Long.MIN_VALUE) Long.MAX_VALUE else kotlin.math.abs(value)
 
 fun safeAbsoluteLong(value: Long): Long = if (value == Long.MIN_VALUE) Long.MAX_VALUE else kotlin.math.abs(value)
+
+fun homeSummaryTotal(rows: List<Expense>, actual: Boolean, today: LocalDate = LocalDate.now()): Long {
+    val currentMonth = YearMonth.from(today)
+    return rows.asSequence()
+        .filter { expense ->
+            actual || YearMonth.from(
+                expense.nextPaymentDate
+                    ?: Instant.ofEpochMilli(expense.createdAt).atZone(ZoneId.systemDefault()).toLocalDate()
+            ) == currentMonth
+        }
+        .fold(0L) { total, expense ->
+            try {
+                Math.addExact(total, expense.amountCents)
+            } catch (_: ArithmeticException) {
+                Long.MAX_VALUE
+            }
+        }
+}

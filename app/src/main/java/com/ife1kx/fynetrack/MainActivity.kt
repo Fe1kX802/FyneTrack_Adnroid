@@ -290,7 +290,7 @@ private fun HomeScreen(
         }
         rows
     }
-    val total = filtered.fold(0L) { sum, expense -> saturatedAdd(sum, expense.amountCents) }
+    val total = homeSummaryTotal(filtered, isActual, today)
     var dragTotal by remember { mutableFloatStateOf(0f) }
 
     Column(
@@ -531,7 +531,8 @@ private fun ExpenseCard(expense: Expense, currency: String, accent: Color, actua
 }
 
 private fun categoryEmoji(category: ExpenseCategory) = when (category.symbol) {
-    "repeat" -> "↻"; "basket" -> "🛒"; "car.side" -> "🚘"; "bag" -> "🛍️"; "house" -> "⌂"; "tram" -> "🚇"; "square.grid.2x2" -> "◈"
+    "repeat" -> "↻"; "basket" -> "🛒"; "car.side" -> "🚘"; "bag" -> "🛍️"; "house", "home" -> "🏠"; "tram", "directions-transit" -> "🚇"; "square.grid.2x2" -> "◈"
+    "bolt" -> "⚡"; "wifi" -> "📶"; "shopping-bag" -> "🛒"; "restaurant" -> "☕"; "medical-services" -> "✚"
     else -> when (category.id) { "subscription" -> "↻"; "groceries" -> "🛒"; "car" -> "🚘"; "products" -> "🛍️"; "home" -> "⌂"; "transport" -> "🚇"; else -> "◈" }
 }
 
