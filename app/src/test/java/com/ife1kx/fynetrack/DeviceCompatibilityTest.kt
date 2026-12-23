@@ -2,6 +2,7 @@ package com.ife1kx.fynetrack
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -57,11 +58,85 @@ class DeviceCompatibilityTest {
     }
 
     @Test
-    fun inferenceRequiresFourGiBTotalAndOneGiBAvailableRam() {
+    fun inferenceAllowsFourGbDevicesWithOneGiBAvailableRam() {
         val gib = 1024L * 1024L * 1024L
+        assertTrue(LocalQwenEngine.hasMemoryHeadroom(3L * gib, 2L * gib, false))
         assertTrue(LocalQwenEngine.hasMemoryHeadroom(6L * gib, 2L * gib, false))
-        assertFalse(LocalQwenEngine.hasMemoryHeadroom(3L * gib, 2L * gib, false))
+        assertFalse(LocalQwenEngine.hasMemoryHeadroom(3L * gib - 1, 2L * gib, false))
         assertFalse(LocalQwenEngine.hasMemoryHeadroom(6L * gib, gib - 1, false))
         assertFalse(LocalQwenEngine.hasMemoryHeadroom(6L * gib, 2L * gib, true))
     }
+    @Test
+    fun llamaLoadArgumentsProvideAllRequiredPrimitiveValues() {
+        val args = LocalQwenEngine.llamaLoadArguments("model.gguf")
+        assertEquals(13, args.size)
+        assertEquals("model.gguf", args[0])
+        assertEquals(2048, args[2])
+        assertEquals(0, args[10])
+        assertEquals(1600, LocalQwenEngine.maxPromptTokens())
+        assertTrue(args[10] is Int)
+    }
+
+    @Test
+    fun llamaKtReflectionContractMatchesPinnedRuntimeWhenPresent() {
+        val engineClass = runCatching {
+            Class.forName("com.tensai.llamakt.LlamaEngine", false, javaClass.classLoader)
+        }.getOrElse {
+            if (BuildConfig.FLAVOR == "qwen") {
+                throw IllegalStateException("Qwen flavor must include the pinned llama.kt runtime", it)
+            }
+            return
+        }
+
+        val load = engineClass.methods.firstOrNull { it.name == "load" && it.parameterCount == 13 }
+        assertNotNull(load)
+        val loadMethod = requireNotNull(load)
+        val args = LocalQwenEngine.llamaLoadArguments("model.gguf")
+        assertEquals(loadMethod.parameterCount, args.size)
+
+        val wrappers = mapOf(
+            Int::class.javaPrimitiveType to Int::class.javaObjectType,
+            Boolean::class.javaPrimitiveType to Boolean::class.javaObjectType,
+            Float::class.javaPrimitiveType to Float::class.javaObjectType,
+            Long::class.javaPrimitiveType to Long::class.javaObjectType
+        )
+        loadMethod.parameterTypes.forEachIndexed { index, parameterType ->
+            val argument = args[index]
+            if (argument == null) {
+                assertFalse("Argument $index cannot be null", parameterType.isPrimitive)
+            } else {
+                val expectedType = wrappers[parameterType] ?: parameterType
+                assertTrue(
+                    "Argument $index must match ${parameterType.name}",
+                    expectedType.isAssignableFrom(argument.javaClass)
+                )
+            }
+        }
+
+        val messageClass = Class.forName("com.tensai.llamakt.ChatMessage", false, engineClass.classLoader)
+        assertNotNull(LocalQwenEngine.createChatMessage(messageClass, "test prompt"))
+
+        val samplingClass = Class.forName("com.tensai.llamakt.SamplingParams", false, engineClass.classLoader)
+        assertTrue(samplingClass.constructors.any { it.parameterCount == 10 })
+        val format = engineClass.methods.firstOrNull { it.name == "formatChat" && it.parameterCount == 2 }
+        assertNotNull(format)
+        assertEquals(String::class.java, requireNotNull(format).returnType)
+        val completion = engineClass.methods.firstOrNull { it.name == "completion" && it.parameterCount == 4 }
+        assertNotNull(completion)
+        assertEquals(Int::class.javaPrimitiveType, requireNotNull(completion).returnType)
+        assertEquals(String::class.java, completion.parameterTypes[0])
+        assertEquals("com.tensai.llamakt.SamplingParams", completion.parameterTypes[1].name)
+        assertEquals("com.tensai.llamakt.TokenCallback", completion.parameterTypes[2].name)
+
+        val tokenize = engineClass.methods.firstOrNull {
+            it.name == "tokenize" && it.parameterCount == 1 && it.parameterTypes[0] == String::class.java
+        }
+        assertNotNull(tokenize)
+        assertEquals(IntArray::class.java, requireNotNull(tokenize).returnType)
+
+        val callbackClass = Class.forName("com.tensai.llamakt.TokenCallback", false, engineClass.classLoader)
+        assertTrue(callbackClass.isInterface)
+        assertTrue(callbackClass.methods.any { it.name == "onToken" && it.parameterCount == 1 })
+    }
+
 }

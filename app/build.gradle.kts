@@ -53,5 +53,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20240303")
     if (rootProject.findProject(":llama-kt") != null) add("qwenImplementation", project(":llama-kt"))
 }

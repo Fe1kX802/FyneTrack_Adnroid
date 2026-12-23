@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,7 +26,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -35,6 +42,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 object DeveloperConsole {
     private const val PREFS = "FyneTrack"
@@ -144,6 +152,12 @@ Qwen model file: ${if (modelFile.exists()) "present (${modelFile.length()} bytes
 Internet permission: ${if (context.packageManager.checkPermission(android.Manifest.permission.INTERNET, context.packageName) == PackageManager.PERMISSION_GRANTED) "declared" else "missing"}
 """.trimIndent()
     val logs = DeveloperConsole.snapshotForUi()
+    val scope = rememberCoroutineScope()
+    val modelManager = remember { ModelManager(context) }
+    var modelDigest by remember { mutableStateOf<ModelFileDigest?>(null) }
+    var digestLoading by remember { mutableStateOf(false) }
+    var digestError by remember { mutableStateOf<String?>(null) }
+    var demoDataMessage by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -151,13 +165,94 @@ Internet permission: ${if (context.packageManager.checkPermission(android.Manife
             Text("Режим разработчика", style = MaterialTheme.typography.titleMedium)
             Text(" ")
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Техническая информация", style = MaterialTheme.typography.titleMedium)
-            Text(snapshot, fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.fillMaxWidth().padding(10.dp))
-            Text("Консоль · ${logs.size} записей", style = MaterialTheme.typography.titleMedium)
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                items(logs) { line -> Text(line, fontSize = 10.sp, fontFamily = FontFamily.Monospace) }
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                Text("Техническая информация", style = MaterialTheme.typography.titleMedium)
+                Text(snapshot, fontSize = 11.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.fillMaxWidth().padding(10.dp))
             }
+            item {
+                Text("Проверка весов Qwen", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (modelFile.isFile) "Файл модели: ${modelFile.length()} байт"
+                    else "Файл модели не найден. Сначала скачайте Qwen в разделе нейроотчёта.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = .65f)
+                )
+                Button(
+                    onClick = {
+                        scope.launch {
+                            digestLoading = true
+                            digestError = null
+                            modelDigest = null
+                            try {
+                                modelDigest = modelManager.calculateModelDigest()
+                                DeveloperConsole.record("INFO", "Qwen", "Model SHA-256 calculated")
+                            } catch (error: Exception) {
+                                digestError = error.message ?: "Не удалось вычислить SHA-256"
+                                DeveloperConsole.record("ERROR", "Qwen", "Model SHA-256 calculation failed (${error::class.java.simpleName})")
+                            } finally {
+                                digestLoading = false
+                            }
+                        }
+                    },
+                    enabled = modelFile.isFile && !digestLoading,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (digestLoading) "Вычисляю SHA-256…" else "Вычислить SHA-256 весов")
+                }
+                digestError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 11.sp) }
+                modelDigest?.let { digest ->
+                    Text("Фактический SHA-256 файла", fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    Text(
+                        digest.sha256,
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        softWrap = false
+                    )
+                    Text("Размер: ${digest.sizeBytes} байт", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .6f))
+                    OutlinedButton(
+                        onClick = { clipboard.setPrimaryClip(ClipData.newPlainText("Qwen SHA-256", digest.sha256)) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Скопировать SHA-256") }
+                }
+            }
+            item {
+                Text("Тестовые данные", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Добавляет ожидаемые и реальные расходы за текущий и два предыдущих месяца: жильё, коммунальные услуги, связь, продукты, транспорт, кафе, здоровье и подписки. Есть экономия, перерасход и незапланированные траты. Повторное нажатие не создаёт дубликаты.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = .65f)
+                )
+                Text(
+                    "Доходы не добавляются: текущая модель приложения учитывает только расходы.",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = .55f)
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            val result = store.addDemoData()
+                            demoDataMessage = if (result.expectedAdded == 0 && result.actualAdded == 0) {
+                                "Тестовые записи уже присутствуют."
+                            } else {
+                                "Добавлено: ${result.expectedAdded} ожидаемых, ${result.actualAdded} реальных расходов и ${result.categoriesAdded} категорий."
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Добавить", maxLines = 1) }
+                    OutlinedButton(
+                        onClick = {
+                            val result = store.removeDemoData()
+                            demoDataMessage = "Удалено: ${result.expectedRemoved} ожидаемых, ${result.actualRemoved} реальных расходов и ${result.categoriesRemoved} категорий."
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Удалить тестовые", maxLines = 1) }
+                }
+                demoDataMessage?.let { Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary) }
+            }
+            item { Text("Консоль · ${logs.size} записей", style = MaterialTheme.typography.titleMedium) }
+            items(logs) { line -> Text(line, fontSize = 10.sp, fontFamily = FontFamily.Monospace) }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {

@@ -290,7 +290,7 @@ private fun HomeScreen(
         }
         rows
     }
-    val total = filtered.sumOf { it.amountCents }
+    val total = homeSummaryTotal(filtered, isActual, today)
     var dragTotal by remember { mutableFloatStateOf(0f) }
 
     Column(
@@ -531,7 +531,8 @@ private fun ExpenseCard(expense: Expense, currency: String, accent: Color, actua
 }
 
 private fun categoryEmoji(category: ExpenseCategory) = when (category.symbol) {
-    "repeat" -> "↻"; "basket" -> "🛒"; "car.side" -> "🚘"; "bag" -> "🛍️"; "house" -> "⌂"; "tram" -> "🚇"; "square.grid.2x2" -> "◈"
+    "repeat" -> "↻"; "basket" -> "🛒"; "car.side" -> "🚘"; "bag" -> "🛍️"; "house", "home" -> "🏠"; "tram", "directions-transit" -> "🚇"; "square.grid.2x2" -> "◈"
+    "bolt" -> "⚡"; "wifi" -> "📶"; "shopping-bag" -> "🛒"; "restaurant" -> "☕"; "medical-services" -> "✚"
     else -> when (category.id) { "subscription" -> "↻"; "groceries" -> "🛒"; "car" -> "🚘"; "products" -> "🛍️"; "home" -> "⌂"; "transport" -> "🚇"; else -> "◈" }
 }
 
@@ -1100,7 +1101,7 @@ private fun ReportScreen(store: FyneStore, onBack: () -> Unit) {
                                 Text("Qwen установлена и готова к работе.", fontSize = 11.sp, color = Color(0xFF29956B))
                                 Button(onClick = {
                                     scope.launch {
-                                        generating = true; errorText = null
+                                        generating = true; errorText = null; generatedReport = null
                                         try {
                                             check(LocalQwenEngine.hasMemoryHeadroom(context)) {
                                                 "Недостаточно свободной оперативной памяти для локальной модели. Закройте фоновые приложения и повторите попытку."

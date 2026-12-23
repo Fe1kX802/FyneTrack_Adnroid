@@ -34,6 +34,52 @@ class FyneStore(context: Context) {
         else expenses = expenses.filterNot { it.id == expense.id }
         persistExpenses(if (isActual) "FyneTrack.actualExpenses.v1" else "FyneTrack.expenses.v1", if (isActual) actualExpenses else expenses)
     }
+    fun addDemoData(today: LocalDate = LocalDate.now()): DemoDataSeedResult {
+        val demo = DemoDataFactory.create(today)
+        val updatedExpected = DemoDataFactory.mergeMissing(expenses, demo.expected)
+        val updatedActual = DemoDataFactory.mergeMissing(actualExpenses, demo.actual)
+        val expectedAdded = updatedExpected.size - expenses.size
+        val actualAdded = updatedActual.size - actualExpenses.size
+        if (expectedAdded > 0) {
+            expenses = updatedExpected
+            persistExpenses("FyneTrack.expenses.v1", expenses)
+        }
+        if (actualAdded > 0) {
+            actualExpenses = updatedActual
+            persistExpenses("FyneTrack.actualExpenses.v1", actualExpenses)
+        }
+
+        val knownCategoryIds = settings.categories.mapTo(HashSet()) { it.id }
+        val addedCategories = demo.categories.filterNot { it.id in knownCategoryIds }
+        if (addedCategories.isNotEmpty()) {
+            updateSettings(settings.copy(categories = settings.categories + addedCategories))
+        }
+        DeveloperConsole.record("INFO", "DeveloperMode", "Demo data added: expected=$expectedAdded actual=$actualAdded categories=${addedCategories.size}")
+        return DemoDataSeedResult(expectedAdded, actualAdded, addedCategories.size)
+    }
+
+    fun removeDemoData(): DemoDataRemovalResult {
+        val updatedExpected = DemoDataFactory.removeGenerated(expenses)
+        val updatedActual = DemoDataFactory.removeGenerated(actualExpenses)
+        val expectedRemoved = expenses.size - updatedExpected.size
+        val actualRemoved = actualExpenses.size - updatedActual.size
+        if (expectedRemoved > 0) {
+            expenses = updatedExpected
+            persistExpenses("FyneTrack.expenses.v1", expenses)
+        }
+        if (actualRemoved > 0) {
+            actualExpenses = updatedActual
+            persistExpenses("FyneTrack.actualExpenses.v1", actualExpenses)
+        }
+
+        val usedCategoryIds = (updatedExpected + updatedActual).mapTo(HashSet()) { it.category.id }
+        val updatedCategories = settings.categories.filterNot { it.id.startsWith("demo_") && it.id !in usedCategoryIds }
+        val categoriesRemoved = settings.categories.size - updatedCategories.size
+        if (categoriesRemoved > 0) updateSettings(settings.copy(categories = updatedCategories))
+        DeveloperConsole.record("INFO", "DeveloperMode", "Demo data removed: expected=$expectedRemoved actual=$actualRemoved categories=$categoriesRemoved")
+        return DemoDataRemovalResult(expectedRemoved, actualRemoved, categoriesRemoved)
+    }
+
     fun updateSettings(updated: AppSettings) {
         DeveloperConsole.record("INFO", "Settings", "Application settings updated")
         if (settings.developerModeEnabled != updated.developerModeEnabled) DeveloperConsole.record("INFO", "DeveloperMode", if (updated.developerModeEnabled) "Developer mode enabled" else "Developer mode disabled")

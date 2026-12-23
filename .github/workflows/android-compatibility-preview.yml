@@ -5,6 +5,10 @@ on:
     branches: ["**"]
   workflow_dispatch:
 
+concurrency:
+  group: android-compatibility-preview-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -78,14 +82,35 @@ jobs:
       - name: Test and build Qwen variant
         run: ./gradlew --no-daemon testQwenDebugUnitTest assembleQwenDebug
 
-      - name: Verify that the AI model is not bundled in either APK
+      - name: Verify APK contents and native runtime packaging
         run: |
-          for apk in app/build/outputs/apk/standard/debug/app-standard-debug.apk app/build/outputs/apk/qwen/debug/app-qwen-debug.apk; do
-            if unzip -l "$apk" | grep -Eiq '\\.gguf$'; then
+          standard_apk="app/build/outputs/apk/standard/debug/app-standard-debug.apk"
+          qwen_apk="app/build/outputs/apk/qwen/debug/app-qwen-debug.apk"
+
+          for apk in "$standard_apk" "$qwen_apk"; do
+            unzip -tq "$apk"
+            if unzip -Z1 "$apk" | grep -Eiq '\.gguf$'; then
               echo "A GGUF model must not be bundled in the APK: $apk"
               exit 1
             fi
           done
+
+          if unzip -Z1 "$standard_apk" | grep -Eq '^lib/[^/]+/lib(llamakt|OpenCL)\.so$'; then
+            echo "The standard APK must not include the optional Qwen native runtime."
+            exit 1
+          fi
+
+          for native_lib in lib/arm64-v8a/libllamakt.so lib/arm64-v8a/libOpenCL.so; do
+            if ! unzip -Z1 "$qwen_apk" | grep -Fxq "$native_lib"; then
+              echo "Required Qwen native library is missing: $native_lib"
+              exit 1
+            fi
+          done
+
+          if unzip -Z1 "$qwen_apk" | grep -Eq '^lib/(armeabi-v7a|x86|x86_64)/'; then
+            echo "The Qwen APK must contain only arm64-v8a native libraries."
+            exit 1
+          fi
 
       - name: Prepare installable preview APKs
         run: |
@@ -95,7 +120,7 @@ jobs:
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
 
       - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: FyneTrack-2.3.4-Android-APKs
           path: dist/*

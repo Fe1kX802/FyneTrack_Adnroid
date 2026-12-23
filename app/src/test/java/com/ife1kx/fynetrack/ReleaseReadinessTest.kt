@@ -8,6 +8,45 @@ import org.junit.Test
 
 class ReleaseReadinessTest {
     @Test
+    fun expectedHomeSummaryIncludesOnlyTheCurrentMonthWhileActualSummaryIsAllTime() {
+        val today = java.time.LocalDate.of(2026, 12, 23)
+        val currentMonth = Expense(
+            id = "current",
+            title = "Текущий месяц",
+            amountCents = 100L,
+            nextPaymentDate = java.time.LocalDate.of(2026, 12, 5)
+        )
+        val previousMonth = Expense(
+            id = "previous",
+            title = "Предыдущий месяц",
+            amountCents = 200L,
+            nextPaymentDate = java.time.LocalDate.of(2026, 11, 5)
+        )
+        val undatedCurrentMonth = Expense(
+            id = "undated-current",
+            title = "Без даты",
+            amountCents = 300L,
+            createdAt = java.time.LocalDate.of(2026, 12, 10).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        )
+        val rows = listOf(currentMonth, previousMonth, undatedCurrentMonth)
+
+        assertEquals(400L, homeSummaryTotal(rows, actual = false, today = today))
+        assertEquals(600L, homeSummaryTotal(rows, actual = true, today = today))
+    }
+
+    @Test
+    fun homeSummaryTotalSaturatesInsteadOfOverflowing() {
+        val today = java.time.LocalDate.of(2026, 12, 23)
+        val rows = listOf(
+            Expense(id = "max", title = "Максимум", amountCents = Long.MAX_VALUE, nextPaymentDate = today),
+            Expense(id = "overflow", title = "Переполнение", amountCents = 100L, nextPaymentDate = today)
+        )
+
+        assertEquals(Long.MAX_VALUE, homeSummaryTotal(rows, actual = false, today = today))
+    }
+
+
+    @Test
     fun importanceLabelsUsePluralProductTerms() {
         assertEquals("Необязательные", importanceTitle(1))
         assertEquals("Желательные", importanceTitle(2))
