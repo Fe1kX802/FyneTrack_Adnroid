@@ -11,6 +11,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
+data class ModelFileDigest(val sizeBytes: Long, val sha256: String)
+
 sealed class ModelState {
     data object Checking : ModelState()
     data object NotDownloaded : ModelState()
@@ -25,6 +27,12 @@ class ModelManager(context: Context) {
     @Volatile private var cancelled = false
     @Volatile private var activeConnection: HttpURLConnection? = null
     val localModelPath: String get() = modelFile.absolutePath
+
+    suspend fun calculateModelDigest(): ModelFileDigest = withContext(Dispatchers.IO) {
+        check(modelFile.isFile) { "Файл модели Qwen не найден." }
+        ModelFileDigest(modelFile.length(), calculateSha256(modelFile))
+    }
+
     private val expectedBytes = 639_446_688L
     private val expectedSha256 = "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"
     private val url = "https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf"
@@ -33,6 +41,10 @@ class ModelManager(context: Context) {
 
     suspend fun verifyExisting(): ModelState = withContext(Dispatchers.IO) {
         DeveloperConsole.record("INFO", "Qwen", "Checking local model file")
+        val partialFile = File(modelFile.parentFile, "${modelFile.name}.part")
+        if (partialFile.exists() && !partialFile.delete()) {
+            DeveloperConsole.record("WARN", "Qwen", "Could not remove stale partial model download")
+        }
         if (!modelFile.exists()) return@withContext ModelState.NotDownloaded
         if (modelFile.length() != expectedBytes) {
             modelFile.delete()

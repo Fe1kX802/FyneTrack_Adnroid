@@ -37,7 +37,9 @@ object FyneNotifications {
             alarm.cancel(pi)
         }
         val ids = mutableSetOf<String>()
-        if (settings.notificationsEnabled) {
+        val permissionGranted = Build.VERSION.SDK_INT < 33 ||
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (settings.notificationsEnabled && permissionGranted) {
             val today = LocalDate.now()
             expenses
                 .filter { it.nextPaymentDate != null && settings.notificationPriority.includes(it.importance) }
@@ -75,6 +77,12 @@ object FyneNotifications {
 class PaymentAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         FyneNotifications.createChannel(context)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            DeveloperConsole.record("WARN", "Notifications", "Notification skipped because permission is not granted")
+            return
+        }
         val title = intent.getStringExtra("title") ?: "Платёж FyneTrack"
         val date = runCatching { LocalDate.parse(intent.getStringExtra("date")) }.getOrNull()
         val days = intent.getIntExtra("days", 3)
@@ -91,7 +99,8 @@ class PaymentAlarmReceiver : BroadcastReceiver() {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
         val id = (title + (date?.toString() ?: "")).hashCode()
-        context.getSystemService(NotificationManager::class.java).notify(id, notification)
+        runCatching { context.getSystemService(NotificationManager::class.java).notify(id, notification) }
+            .onFailure { DeveloperConsole.record("ERROR", "Notifications", "Notification delivery failed (${it::class.java.simpleName})") }
     }
 }
 

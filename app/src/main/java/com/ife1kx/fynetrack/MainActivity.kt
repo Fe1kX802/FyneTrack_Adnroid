@@ -290,7 +290,7 @@ private fun HomeScreen(
         }
         rows
     }
-    val total = filtered.sumOf { it.amountCents }
+    val total = filtered.fold(0L) { sum, expense -> saturatedAdd(sum, expense.amountCents) }
     var dragTotal by remember { mutableFloatStateOf(0f) }
 
     Column(
