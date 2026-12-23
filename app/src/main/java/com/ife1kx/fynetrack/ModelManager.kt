@@ -3,6 +3,7 @@ package com.ife1kx.fynetrack
 import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -32,7 +33,7 @@ class ModelManager(context: Context) {
 
     suspend fun calculateModelDigest(): ModelFileDigest = withContext(Dispatchers.IO) {
         check(modelFile.isFile) { "Файл модели Qwen не найден." }
-        ModelFileDigest(modelFile.length(), calculateSha256(modelFile))
+        ModelFileDigest(modelFile.length(), ModelFileIntegrity.sha256(modelFile))
     }
 
     private val expectedBytes = 639_446_688L
@@ -43,20 +44,35 @@ class ModelManager(context: Context) {
 
     suspend fun verifyExisting(): ModelState = withContext(Dispatchers.IO) {
         DeveloperConsole.record("INFO", "Qwen", "Checking local model file")
-        val partialFile = File(modelFile.parentFile, "${modelFile.name}.part")
-        if (partialFile.exists() && !partialFile.delete()) {
-            DeveloperConsole.record("WARN", "Qwen", "Could not remove stale partial model download")
-        }
-        if (!modelFile.exists()) return@withContext ModelState.NotDownloaded
-        if (modelFile.length() != expectedBytes) {
-            modelFile.delete()
-            return@withContext ModelState.NotDownloaded
-        }
-        val digest = calculateSha256(modelFile)
-        if (digest.equals(expectedSha256, true)) { DeveloperConsole.record("INFO", "Qwen", "Local model SHA-256 verified"); ModelState.Ready } else {
-            DeveloperConsole.record("ERROR", "Qwen", "Local model SHA-256 mismatch; invalid file removed")
-            modelFile.delete()
-            ModelState.NotDownloaded
+        try {
+            val partialFile = File(modelFile.parentFile, "${modelFile.name}.part")
+            if (partialFile.exists() && !partialFile.delete()) {
+                DeveloperConsole.record("WARN", "Qwen", "Could not remove stale partial model download")
+            }
+            if (!modelFile.exists()) return@withContext ModelState.NotDownloaded
+            if (modelFile.length() != expectedBytes) {
+                if (!modelFile.delete()) {
+                    return@withContext ModelState.Failed("Не удалось удалить повреждённый файл модели. Освободите место и повторите попытку.")
+                }
+                return@withContext ModelState.NotDownloaded
+            }
+            val digest = ModelFileIntegrity.sha256(modelFile)
+            if (digest.equals(expectedSha256, true)) {
+                DeveloperConsole.record("INFO", "Qwen", "Local model SHA-256 verified")
+                ModelState.Ready
+            } else {
+                DeveloperConsole.record("ERROR", "Qwen", "Local model SHA-256 mismatch; invalid file removed")
+                if (!modelFile.delete()) {
+                    ModelState.Failed("Контрольная сумма модели не совпала, но удалить файл не удалось.")
+                } else {
+                    ModelState.NotDownloaded
+                }
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            DeveloperConsole.record("ERROR", "Qwen", "Local model verification failed (${error::class.java.simpleName})")
+            ModelState.Failed(error.message ?: "Не удалось проверить локальный файл модели.")
         }
     }
 
@@ -130,7 +146,7 @@ class ModelManager(context: Context) {
             }
             if (temp.length() != expectedBytes) error("Размер модели не совпал: ${temp.length()} байт")
             withContext(Dispatchers.Main) { onProgress(ModelState.Verifying) }
-            val actual = calculateSha256(temp)
+            val actual = ModelFileIntegrity.sha256(temp)
             if (!actual.equals(expectedSha256, true)) error("SHA-256 модели не совпал. Файл удалён.")
             if (!temp.renameTo(modelFile)) {
                 temp.copyTo(modelFile, overwrite = true)
@@ -160,7 +176,10 @@ class ModelManager(context: Context) {
         }
     }
 
-    private fun calculateSha256(file: File): String {
+}
+
+internal object ModelFileIntegrity {
+    fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().buffered().use { stream ->
             val buffer = ByteArray(1024 * 1024)
