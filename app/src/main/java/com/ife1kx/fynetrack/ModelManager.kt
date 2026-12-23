@@ -10,6 +10,7 @@ import java.lang.reflect.InvocationTargetException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class ModelFileDigest(val sizeBytes: Long, val sha256: String)
 
@@ -26,6 +27,7 @@ class ModelManager(context: Context) {
     private val modelFile = File(context.filesDir, "models/qwen3-0.6b-q8_0.gguf")
     @Volatile private var cancelled = false
     @Volatile private var activeConnection: HttpURLConnection? = null
+    private val downloadInProgress = AtomicBoolean(false)
     val localModelPath: String get() = modelFile.absolutePath
 
     suspend fun calculateModelDigest(): ModelFileDigest = withContext(Dispatchers.IO) {
@@ -73,8 +75,15 @@ class ModelManager(context: Context) {
     }
 
     suspend fun download(onProgress: (ModelState) -> Unit) = withContext(Dispatchers.IO) {
+        if (!downloadInProgress.compareAndSet(false, true)) {
+            DeveloperConsole.record("WARN", "Qwen", "Duplicate model download request ignored")
+            return@withContext
+        }
         cancelled = false
         DeveloperConsole.record("INFO", "Qwen", "Model download started")
+        withContext(Dispatchers.Main) {
+            onProgress(ModelState.Downloading(0f, 0L, expectedBytes))
+        }
         val parent = modelFile.parentFile ?: error("Не удалось определить каталог модели")
         val temp = File(parent, "${modelFile.name}.part")
         var connection: HttpURLConnection? = null
@@ -147,6 +156,7 @@ class ModelManager(context: Context) {
         } finally {
             connection?.disconnect()
             if (activeConnection === connection) activeConnection = null
+            downloadInProgress.set(false)
         }
     }
 
