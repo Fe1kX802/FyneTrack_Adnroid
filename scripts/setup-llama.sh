@@ -25,12 +25,14 @@ if [ ! -f "$NATIVE_CMAKE" ]; then
   echo "llama.kt native CMakeLists.txt was not generated." >&2
   exit 1
 fi
-sed -i \
+PATCHED_CMAKE="${NATIVE_CMAKE}.tmp"
+sed \
   -e 's/# ARM64 target — armv8.2-a+dotprod only (no i8mm \/ no smmla)/# ARM64 baseline target — ARMv8-A for Cortex-A53\/A73 and newer/' \
   -e '/# i8mm (ARMv8.6) is NOT present/d' \
   -e '/# → keeping +i8mm here causes SIGILL/d' \
   -e 's/-march=armv8.2-a+dotprod/-march=armv8-a/' \
-  "$NATIVE_CMAKE"
+  "$NATIVE_CMAKE" > "$PATCHED_CMAKE"
+mv "$PATCHED_CMAKE" "$NATIVE_CMAKE"
 if ! grep -Fq -- "-march=armv8-a" "$NATIVE_CMAKE" || grep -Fq -- "+dotprod" "$NATIVE_CMAKE"; then
   echo "llama.kt must use the ARMv8-A baseline for broad Redmi compatibility." >&2
   exit 1
