@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   qwen-macos:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
       - name: Download source archive
@@ -56,6 +56,7 @@ jobs:
           fi
           echo "$(dirname "$GLSLC")" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/cmake/3.22.1/bin" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/cmake/3.22.1/bin:$PATH"
           "$GLSLC" --version
           cmake --version
 
