@@ -10,14 +10,53 @@ command -v bash >/dev/null 2>&1 || { echo "Bash is required." >&2; exit 1; }
 
 mkdir -p "$ROOT/libs"
 
-if [ ! -d "$LLAMA_DIR/.git" ]; then
+# llama.kt's bootstrap uses GNU sed's "sed -i SCRIPT FILE" form. macOS ships
+# BSD sed, whose in-place syntax requires an explicit backup suffix. Put a
+# compatibility shim first on PATH so the upstream bootstrap is portable.
+if [ "$(uname -s)" = "Darwin" ]; then
+  SED_SHIM_DIR="$(mktemp -d "${TMPDIR:-/tmp}/fynetrack-sed-shim.XXXXXX")"
+  cat > "$SED_SHIM_DIR/sed" <<'SED_SHIM'
+#!/bin/sh
+if [ "${1:-}" = "-i" ]; then
+  shift
+  if [ "${1-}" = "" ]; then shift; fi
+  exec /usr/bin/sed -i '' "$@"
+fi
+case "${1:-}" in
+  -i?*)
+    extension="${1#-i}"
+    shift
+    exec /usr/bin/sed -i "$extension" "$@"
+    ;;
+esac
+exec /usr/bin/sed "$@"
+SED_SHIM
+  cat > "$SED_SHIM_DIR/nproc" <<'NPROC_SHIM'
+#!/bin/sh
+exec /usr/sbin/sysctl -n hw.logicalcpu
+NPROC_SHIM
+  chmod +x "$SED_SHIM_DIR/sed" "$SED_SHIM_DIR/nproc"
+  PATH="$SED_SHIM_DIR:$PATH"
+  export PATH
+  trap 'rm -rf "$SED_SHIM_DIR"' EXIT
+fi
+
+# Treat a damaged or non-git dependency directory as disposable, and always
+# force the exact pinned revision and its submodules.
+if ! git -C "$LLAMA_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  rm -rf "$LLAMA_DIR"
   git clone https://github.com/tensai-app/llama.kt "$LLAMA_DIR"
 fi
 
 git -C "$LLAMA_DIR" fetch origin "$LLAMA_COMMIT"
-git -C "$LLAMA_DIR" checkout --detach "$LLAMA_COMMIT"
+git -C "$LLAMA_DIR" checkout --force --detach "$LLAMA_COMMIT"
 git -C "$LLAMA_DIR" submodule sync --recursive
-git -C "$LLAMA_DIR" submodule update --init --recursive
+git -C "$LLAMA_DIR" submodule update --init --recursive --force
+
+# Remove only generated, untracked vendored C++ files. Tracked JNI glue and
+# CMakeLists.txt remain intact; bootstrap recreates the generated sources.
+git -C "$LLAMA_DIR" clean -fdx -- llama-kt/src/main/cpp
+
 bash "$LLAMA_DIR/scripts/bootstrap.sh"
 
 NATIVE_CMAKE="$LLAMA_DIR/llama-kt/src/main/cpp/CMakeLists.txt"
@@ -39,8 +78,38 @@ if ! grep -Fq -- "-march=armv8-a" "$NATIVE_CMAKE" || grep -Fq -- "+dotprod" "$NA
 fi
 echo "Qwen native target: $(grep -F -- '-march=' "$NATIVE_CMAKE" | tail -n 1)"
 
+# Fail here with a useful message instead of allowing hundreds of opaque C++
+# errors if the vendored GGML namespace rewrite did not complete.
+CPP_DIR="$LLAMA_DIR/llama-kt/src/main/cpp"
+require_symbol() {
+  local file="$1"
+  local symbol="$2"
+  if ! grep -Fq -- "$symbol" "$file"; then
+    echo "Generated llama.kt source is inconsistent: $file is missing $symbol." >&2
+    echo "The native source bootstrap did not apply the LM_GGML namespace rewrite." >&2
+    exit 1
+  fi
+}
+require_symbol "$CPP_DIR/ggml.h" "LM_GGML_ROPE_TYPE_NEOX"
+require_symbol "$CPP_DIR/ggml.h" "lm_ggml_type"
+require_symbol "$CPP_DIR/ggml.h" "lm_ggml_abort_callback"
+require_symbol "$CPP_DIR/ggml-backend.h" "lm_ggml_backend_buffer_type_t"
+require_symbol "$CPP_DIR/ggml-backend.h" "lm_ggml_backend_dev_t"
+require_symbol "$CPP_DIR/ggml-backend.h" "lm_ggml_backend_sched_eval_callback"
+require_symbol "$CPP_DIR/ggml-cpu.h" "lm_ggml_threadpool_t"
+require_symbol "$CPP_DIR/llama.h" "lm_ggml_backend_buffer_type_t"
+echo "Verified generated GGML headers use the LM_GGML namespace."
+
+if [ -z "${ANDROID_HOME:-}" ] && [ -f "$ROOT/local.properties" ]; then
+  ANDROID_HOME="$(sed -n 's/^sdk.dir=//p' "$ROOT/local.properties" | head -n 1)"
+  export ANDROID_HOME
+fi
+if [ -z "${ANDROID_HOME:-}" ] && [ -d "$HOME/Library/Android/sdk" ]; then
+  ANDROID_HOME="$HOME/Library/Android/sdk"
+  export ANDROID_HOME
+fi
 if [ -z "${ANDROID_HOME:-}" ]; then
-  echo "ANDROID_HOME must point to the installed Android SDK." >&2
+  echo "Android SDK was not found. Set ANDROID_HOME or add sdk.dir to local.properties." >&2
   exit 1
 fi
 
