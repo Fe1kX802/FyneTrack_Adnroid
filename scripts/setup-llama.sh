@@ -53,6 +53,28 @@ git -C "$LLAMA_DIR" checkout --force --detach "$LLAMA_COMMIT"
 git -C "$LLAMA_DIR" submodule sync --recursive
 git -C "$LLAMA_DIR" submodule update --init --recursive --force
 
+# Resolve the SDK before bootstrap: its shader-generation step also needs CMake.
+if [ -z "${ANDROID_HOME:-}" ] && [ -f "$ROOT/local.properties" ]; then
+  ANDROID_HOME="$(sed -n 's/^sdk.dir=//p' "$ROOT/local.properties" | head -n 1)"
+  export ANDROID_HOME
+fi
+if [ -z "${ANDROID_HOME:-}" ] && [ -d "$HOME/Library/Android/sdk" ]; then
+  ANDROID_HOME="$HOME/Library/Android/sdk"
+  export ANDROID_HOME
+fi
+if [ -z "${ANDROID_HOME:-}" ]; then
+  echo "Android SDK was not found. Set ANDROID_HOME or add sdk.dir to local.properties." >&2
+  exit 1
+fi
+if [ ! -d "$ANDROID_HOME/ndk/27.2.12479018" ]; then
+  echo "Android NDK 27.2.12479018 was not found under $ANDROID_HOME/ndk." >&2
+  exit 1
+fi
+if [ -x "$ANDROID_HOME/cmake/3.22.1/bin/cmake" ]; then
+  PATH="$ANDROID_HOME/cmake/3.22.1/bin:$PATH"
+  export PATH
+fi
+
 # Remove only generated, untracked vendored C++ files. Tracked JNI glue and
 # CMakeLists.txt remain intact; bootstrap recreates the generated sources.
 git -C "$LLAMA_DIR" clean -fdx -- llama-kt/src/main/cpp
@@ -100,23 +122,6 @@ require_symbol "$CPP_DIR/ggml-cpu.h" "lm_ggml_threadpool_t"
 require_symbol "$CPP_DIR/llama.h" "lm_ggml_backend_buffer_type_t"
 echo "Verified generated GGML headers use the LM_GGML namespace."
 
-if [ -z "${ANDROID_HOME:-}" ] && [ -f "$ROOT/local.properties" ]; then
-  ANDROID_HOME="$(sed -n 's/^sdk.dir=//p' "$ROOT/local.properties" | head -n 1)"
-  export ANDROID_HOME
-fi
-if [ -z "${ANDROID_HOME:-}" ] && [ -d "$HOME/Library/Android/sdk" ]; then
-  ANDROID_HOME="$HOME/Library/Android/sdk"
-  export ANDROID_HOME
-fi
-if [ -z "${ANDROID_HOME:-}" ]; then
-  echo "Android SDK was not found. Set ANDROID_HOME or add sdk.dir to local.properties." >&2
-  exit 1
-fi
-
-if [ -x "$ANDROID_HOME/cmake/3.22.1/bin/cmake" ]; then
-  PATH="$ANDROID_HOME/cmake/3.22.1/bin:$PATH"
-  export PATH
-fi
 
 command -v cmake >/dev/null 2>&1 || { echo "CMake is required to build the Android OpenCL loader." >&2; exit 1; }
 bash "$LLAMA_DIR/scripts/build-opencl.sh"
