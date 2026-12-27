@@ -1,0 +1,70 @@
+name: macOS Qwen native build
+
+on:
+  push:
+    branches: ["fix/macos-qwen-native-bootstrap"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  qwen-macos:
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    steps:
+      - name: Download source archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -fL -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/Fe1kX802/FyneTrack_Adnroid/tarball/$GITHUB_SHA" \
+            -o source.tar.gz
+          tar -xzf source.tar.gz --strip-components=1
+          rm source.tar.gz
+
+      - name: Install JDK 21 for native setup
+        id: jdk21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install JDK 25 for Gradle
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK, build tools and NDK
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Configure native tools
+        run: |
+          NDK_ROOT="$ANDROID_HOME/ndk/27.2.12479018"
+          GLSLC="$(find "$NDK_ROOT" -type f -name glslc -print -quit)"
+          if [ -z "$GLSLC" ]; then
+            echo "::error::glslc was not found inside Android NDK 27.2.12479018"
+            exit 1
+          fi
+          echo "$(dirname "$GLSLC")" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/cmake/3.22.1/bin" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/cmake/3.22.1/bin:$PATH"
+          "$GLSLC" --version
+          cmake --version
+
+      - name: Prepare llama.kt native runtime on BSD/macOS tools
+        env:
+          JDK21_PATH: ${{ steps.jdk21.outputs.path }}
+        run: |
+          PATH="$JDK21_PATH/bin:$PATH" JAVA_HOME="$JDK21_PATH" bash scripts/setup-llama.sh
+
+      - name: Test and build Qwen variant
+        run: ./gradlew --no-daemon testQwenDebugUnitTest assembleQwenDebug
