@@ -16,7 +16,8 @@ data class FinancialReport(
 )
 
 object FinancialReportBuilder {
-    fun makePrompt(context: Context, stats: ReportStatistics, currency: String): String {
+    fun makePrompt(context: Context, stats: ReportStatistics, currency: String, categoryLimit: Int = 6): String {
+        require(categoryLimit in 0..6)
         fun status(difference: Long) = when { difference < 0 -> "saving"; difference > 0 -> "over_limit"; else -> "on_plan" }
         fun categoryPayload(category: CategoryStats) = JSONObject().apply {
             put("name", category.category.title)
@@ -27,8 +28,8 @@ object FinancialReportBuilder {
             put("actual_count", category.actualCount)
             put("expected_count", category.expectedCount)
         }
-        val savings = JSONArray().apply { stats.savingsCategories.take(6).forEach { put(categoryPayload(it)) } }
-        val over = JSONArray().apply { stats.overLimitCategories.take(6).forEach { put(categoryPayload(it)) } }
+        val savings = JSONArray().apply { stats.savingsCategories.take(categoryLimit).forEach { put(categoryPayload(it)) } }
+        val over = JSONArray().apply { stats.overLimitCategories.take(categoryLimit).forEach { put(categoryPayload(it)) } }
         val progress = JSONObject().apply {
             put("is_partial_month", stats.isPartialMonth)
             put("days_elapsed", stats.daysElapsed)

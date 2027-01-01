@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -71,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.withRotation
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
 import java.time.LocalDate
@@ -723,6 +725,7 @@ private fun ChoicePill(text: String, selected: Boolean, accent: Color, modifier:
 
 @Composable
 private fun SettingsScreen(store: FyneStore, onBack: () -> Unit, onRequestNotificationPermission: () -> Unit, onDeveloperMode: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
     val s = store.settings
     val dark = LocalFyneDark.current
     val accent = palette(s.gradientPreset).accent
@@ -730,6 +733,7 @@ private fun SettingsScreen(store: FyneStore, onBack: () -> Unit, onRequestNotifi
     var newCategory by remember { mutableStateOf("") }
     var currencyExpanded by remember { mutableStateOf(false) }
     var iconInfo by remember { mutableStateOf(false) }
+    var privacyLinkError by remember { mutableStateOf(false) }
     fun update(transform: (AppSettings) -> AppSettings) = store.updateSettings(transform(store.settings))
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -834,6 +838,19 @@ private fun SettingsScreen(store: FyneStore, onBack: () -> Unit, onRequestNotifi
                             colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = accent)
                         )
                     }
+                }
+            }
+            item {
+                SettingsGroup("КОНФИДЕНЦИАЛЬНОСТЬ", accent) {
+                    Text("Расходы и настройки хранятся в приложении. При загрузке Qwen скачивается только файл модели; финансовые данные не отправляются в AI-сервисы.", fontSize = 12.sp)
+                    Text("Android может резервировать записи в соответствии с настройками устройства. Файл модели исключён из резервных копий.", fontSize = 11.sp)
+                    if (BuildConfig.PRIVACY_POLICY_URL.isNotBlank()) {
+                        TextButton(onClick = {
+                            runCatching { uriHandler.openUri(BuildConfig.PRIVACY_POLICY_URL) }
+                                .onFailure { privacyLinkError = true }
+                        }) { Text("Политика конфиденциальности", color = accent) }
+                    }
+                    if (privacyLinkError) Text("Не удалось открыть ссылку.", fontSize = 11.sp, color = Color(0xFFD45C57))
                 }
             }
             item {
@@ -1057,6 +1074,7 @@ private fun ReportScreen(store: FyneStore, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val manager = remember { ModelManager(context) }
+    DisposableEffect(manager) { onDispose { manager.cancel() } }
     val engineAvailable = remember { LocalQwenEngine.isSupportedDevice() && LocalQwenEngine.isAvailable() }
     val stats = remember(store.expenses, store.actualExpenses, month) { ReportStatistics.calculate(store.expenses, store.actualExpenses, month) }
     LaunchedEffect(engineAvailable) {
@@ -1070,13 +1088,13 @@ private fun ReportScreen(store: FyneStore, onBack: () -> Unit) {
         Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             ModeChip("Статистика", !mode, accent, Modifier.weight(1f)) { mode = false }
             // Do not expose an unfinished AI screen in builds that do not include llama.kt.
-            if (engineAvailable) NeuroModeChip(mode, Modifier.weight(1f)) { mode = true }
+            if (BuildConfig.FLAVOR == "qwen") NeuroModeChip(mode, Modifier.weight(1f)) { mode = true }
         }
         GlassCard(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), tint = accent) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = accent) }
+                IconButton(enabled = !generating, onClick = { month = month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = accent) }
                 Text(month.russianTitle(), Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                IconButton(onClick = { month = month.plusMonths(1).let { if (it > YearMonth.now()) YearMonth.now() else it } }) { Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = accent) }
+                IconButton(enabled = !generating, onClick = { month = month.plusMonths(1).let { if (it > YearMonth.now()) YearMonth.now() else it } }) { Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = accent) }
             }
         }
         if (mode) {
@@ -1085,7 +1103,9 @@ private fun ReportScreen(store: FyneStore, onBack: () -> Unit) {
                     SettingsGroup("ЛОКАЛЬНАЯ МОДЕЛЬ", accent) {
                         Text("Qwen3 · локальная модель", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         Text("Модель загружается один раз на устройство. После загрузки генерация работает локально.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .56f))
-                        when (val state = modelState) {
+                        if (!engineAvailable) {
+                            Text("Локальный движок недоступен на этом устройстве. Обычная статистика работает без модели.", color = Color(0xFFD45C57), fontSize = 12.sp)
+                        } else when (val state = modelState) {
                             ModelState.Checking -> Text("Проверяю модель…", fontSize = 12.sp)
                             ModelState.NotDownloaded -> {
                                 Text("Для первого AI-отчёта нужно скачать Qwen3-0.6B Q8_0 (примерно 639 МБ).", fontSize = 11.sp)
@@ -1108,9 +1128,20 @@ private fun ReportScreen(store: FyneStore, onBack: () -> Unit) {
                                             }
                                             DeveloperConsole.record("INFO", "Qwen", "Report inference started")
                                             val engine = LocalQwenEngine()
-                                            val raw = engine.generate(manager.localModelPath, FinancialReportBuilder.makePrompt(context, stats, store.settings.currency))
+                                            val raw = engine.generate(
+                                                manager.localModelPath,
+                                                FinancialReportBuilder.makePrompt(context, stats, store.settings.currency),
+                                                listOf(3, 1, 0).map { limit ->
+                                                    FinancialReportBuilder.makePrompt(context, stats, store.settings.currency, limit)
+                                                }
+                                            )
                                             generatedReport = FinancialReportBuilder.validate(raw, stats, store.settings.currency)
                                             DeveloperConsole.record("INFO", "Qwen", "Report inference completed")
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: LinkageError) {
+                                            DeveloperConsole.record("ERROR", "Qwen", "Native runtime linkage failed (${e::class.java.simpleName})")
+                                            errorText = "Не удалось запустить локальный движок. Обычная статистика остаётся доступной."
                                         } catch (e: OutOfMemoryError) {
                                             DeveloperConsole.record("ERROR", "Qwen", "Report inference ran out of memory")
                                             errorText = "Не хватило оперативной памяти. Закройте фоновые приложения и попробуйте ещё раз."
@@ -1137,7 +1168,13 @@ private fun ReportScreen(store: FyneStore, onBack: () -> Unit) {
                         }
                         errorText?.let { Text(it, color = Color(0xFFD45C57), fontSize = 11.sp) }
                         if (generatedReport != null) TextButton(onClick = { generatedReport = null }) { Text("Очистить отчёт", color = accent) }
-                        TextButton(onClick = { manager.delete(); modelState = ModelState.NotDownloaded; generatedReport = null }) { Text("Удалить модель · освободить около 639 МБ", color = Color(0xFFD45C57), fontSize = 11.sp) }
+                        if (engineAvailable && (modelState == ModelState.Ready || modelState is ModelState.Failed)) {
+                            TextButton(enabled = !generating, onClick = {
+                                modelState = ModelState.Verifying
+                                generatedReport = null
+                                scope.launch { modelState = manager.delete() }
+                            }) { Text("Удалить модель · освободить около 639 МБ", color = Color(0xFFD45C57), fontSize = 11.sp) }
+                        }
                     }
                 }
                 generatedReport?.let { report ->

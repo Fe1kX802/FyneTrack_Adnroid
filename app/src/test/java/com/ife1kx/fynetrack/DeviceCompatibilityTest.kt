@@ -113,6 +113,12 @@ class DeviceCompatibilityTest {
             }
         }
 
+        val progressClass = Class.forName("com.tensai.llamakt.LoadProgressCallback", false, javaClass.classLoader)
+        assertEquals(progressClass, loadMethod.parameterTypes[4])
+        assertEquals(Boolean::class.javaPrimitiveType, progressClass.getMethod("onProgress", Float::class.javaPrimitiveType!!).returnType)
+        assertNotNull(engineClass.getMethod("interrupt"))
+        assertNotNull(engineClass.getMethod("resetInterrupt"))
+
         val messageClass = Class.forName("com.tensai.llamakt.ChatMessage", false, engineClass.classLoader)
         assertNotNull(LocalQwenEngine.createChatMessage(messageClass, "test prompt"))
 
