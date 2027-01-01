@@ -2,7 +2,7 @@ name: macOS Qwen native build
 
 on:
   push:
-    branches: ["fix/macos-qwen-native-bootstrap"]
+    branches: ["fix/macos-qwen-native-bootstrap", "fix/qwen-release-2.3.5"]
   workflow_dispatch:
 
 permissions:
@@ -10,7 +10,11 @@ permissions:
 
 jobs:
   qwen-macos:
-    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
       - name: Download source archive
@@ -44,7 +48,7 @@ jobs:
       - name: Install Android SDK, build tools and NDK
         run: |
           yes | sdkmanager --licenses
-          sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+          sdkmanager "platform-tools" "platforms;android-37.0" "platforms;android-35" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
 
       - name: Configure native tools
         run: |

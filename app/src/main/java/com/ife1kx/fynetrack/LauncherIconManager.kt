@@ -32,20 +32,33 @@ object LauncherIconManager {
         }
     }
 
+    // The applicationId is ru.ife1kx.fynetrack, but aliases are declared
+    // under the Kotlin namespace. ComponentName needs BOTH distinct values.
+    internal fun aliasClassName(alias: String): String = "com.ife1kx.fynetrack.Launcher$alias"
+
     fun update(context: Context, settings: AppSettings, systemDark: Boolean) {
         val selected = resolveAlias(settings, systemDark, Build.MANUFACTURER, Build.BRAND)
         val packageManager = context.packageManager
-        packageManager.setComponentEnabledSetting(
-            ComponentName(context, "${context.packageName}.Launcher$selected"),
-            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-            PackageManager.DONT_KILL_APP
-        )
-        aliases.filterNot { it == selected }.forEach { alias ->
+        fun component(alias: String) = ComponentName(context.packageName, aliasClassName(alias))
+        try {
+            // Enable the new alias first. If anything fails, preserve at
+            // least one launcher rather than crashing on Activity.onStop.
             packageManager.setComponentEnabledSetting(
-                ComponentName(context, "${context.packageName}.Launcher$alias"),
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                component(selected),
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
                 PackageManager.DONT_KILL_APP
             )
+            aliases.filterNot { it == selected }.forEach { alias ->
+                packageManager.setComponentEnabledSetting(
+                    component(alias),
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP
+                )
+            }
+        } catch (error: IllegalArgumentException) {
+            DeveloperConsole.record("ERROR", "Launcher", "Could not update launcher alias (${error::class.java.simpleName})")
+        } catch (error: SecurityException) {
+            DeveloperConsole.record("ERROR", "Launcher", "Launcher alias update rejected")
         }
     }
 }

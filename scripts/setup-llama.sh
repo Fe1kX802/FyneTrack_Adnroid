@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LLAMA_DIR="$ROOT/libs/llama.kt"
 LLAMA_COMMIT="d3c306d60007a714d820cb50c76086bc07aec055"
+NATIVE_STAMP="$LLAMA_COMMIT:armv8-a:16k"
 
 command -v git >/dev/null 2>&1 || { echo "Git is required." >&2; exit 1; }
 command -v bash >/dev/null 2>&1 || { echo "Bash is required." >&2; exit 1; }
@@ -41,25 +42,42 @@ NPROC_SHIM
   trap 'rm -rf "$SED_SHIM_DIR"' EXIT
 fi
 
-# Treat a damaged or non-git dependency directory as disposable, and always
-# force the exact pinned revision and its submodules.
-if ! git -C "$LLAMA_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  rm -rf "$LLAMA_DIR"
+# Never let git walk up to the application repository when the dependency
+# directory exists but its .git metadata is missing.
+if [ ! -e "$LLAMA_DIR/.git" ]; then
+  if [ -e "$LLAMA_DIR" ]; then
+    echo "Incomplete llama.kt checkout: $LLAMA_DIR. Move this directory aside and retry." >&2
+    exit 1
+  fi
   git clone https://github.com/tensai-app/llama.kt "$LLAMA_DIR"
 fi
+if [ "$(git -C "$LLAMA_DIR" rev-parse --show-toplevel)" != "$(cd "$LLAMA_DIR" && pwd -P)" ]; then
+  echo "Refusing to modify a checkout outside the pinned llama.kt directory." >&2
+  exit 1
+fi
 
+STAMP="$LLAMA_DIR/.fynetrack-native-ready"
+rm -f "$STAMP"
 git -C "$LLAMA_DIR" fetch origin "$LLAMA_COMMIT"
 git -C "$LLAMA_DIR" checkout --force --detach "$LLAMA_COMMIT"
 git -C "$LLAMA_DIR" submodule sync --recursive
 git -C "$LLAMA_DIR" submodule update --init --recursive --force
 
 # Resolve the SDK before bootstrap: its shader-generation step also needs CMake.
+if [ -z "${ANDROID_HOME:-}" ] && [ -n "${ANDROID_SDK_ROOT:-}" ]; then
+  ANDROID_HOME="$ANDROID_SDK_ROOT"
+  export ANDROID_HOME
+fi
 if [ -z "${ANDROID_HOME:-}" ] && [ -f "$ROOT/local.properties" ]; then
   ANDROID_HOME="$(sed -n 's/^sdk.dir=//p' "$ROOT/local.properties" | head -n 1)"
   export ANDROID_HOME
 fi
 if [ -z "${ANDROID_HOME:-}" ] && [ -d "$HOME/Library/Android/sdk" ]; then
   ANDROID_HOME="$HOME/Library/Android/sdk"
+  export ANDROID_HOME
+fi
+if [ -z "${ANDROID_HOME:-}" ] && [ -d "$HOME/Android/Sdk" ]; then
+  ANDROID_HOME="$HOME/Android/Sdk"
   export ANDROID_HOME
 fi
 if [ -z "${ANDROID_HOME:-}" ]; then
@@ -74,7 +92,21 @@ if [ -x "$ANDROID_HOME/cmake/3.22.1/bin/cmake" ]; then
   PATH="$ANDROID_HOME/cmake/3.22.1/bin:$PATH"
   export PATH
 fi
-
+# Android Studio's Gradle daemon and Finder-launched terminals do not inherit
+# the CI runner's PATH. Find glslc in the actual installed NDK.
+GLSLC="$(find "$ANDROID_HOME/ndk/27.2.12479018" -type f -name glslc -print -quit)"
+if [ -z "$GLSLC" ] || [ ! -x "$GLSLC" ]; then
+  echo "glslc not found in Android NDK 27.2.12479018." >&2
+  exit 1
+fi
+PATH="$(dirname "$GLSLC"):$PATH"
+export PATH
+if ! "$GLSLC" --version >/dev/null; then
+  echo "The NDK shader compiler cannot run on this host. On Apple Silicon check Rosetta and the installed NDK." >&2
+  exit 1
+fi
+command -v cmake >/dev/null || { echo "Install Android SDK CMake 3.22.1." >&2; exit 1; }
+# A successful preparation must match this pin AND the generated files.
 # Remove only generated, untracked vendored C++ files. Tracked JNI glue and
 # CMakeLists.txt remain intact; bootstrap recreates the generated sources.
 git -C "$LLAMA_DIR" clean -fdx -- llama-kt/src/main/cpp
@@ -94,6 +126,10 @@ sed \
   -e 's/-march=armv8.2-a+dotprod/-march=armv8-a/' \
   "$NATIVE_CMAKE" > "$PATCHED_CMAKE"
 mv "$PATCHED_CMAKE" "$NATIVE_CMAKE"
+# The NDK r27 default can produce 4 KiB-aligned ELF segments. A 16 KiB
+# linker page also runs on older 4 KiB Android devices.
+grep -Fq 'target_link_options(llamakt PRIVATE' "$NATIVE_CMAKE"
+printf '\ntarget_link_options(llamakt PRIVATE -Wl,-z,max-page-size=16384)\n' >> "$NATIVE_CMAKE"
 if ! grep -Fq -- "-march=armv8-a" "$NATIVE_CMAKE" || grep -Fq -- "+dotprod" "$NATIVE_CMAKE"; then
   echo "llama.kt must use the ARMv8-A baseline for broad Redmi compatibility." >&2
   exit 1
@@ -124,7 +160,11 @@ echo "Verified generated GGML headers use the LM_GGML namespace."
 
 
 command -v cmake >/dev/null 2>&1 || { echo "CMake is required to build the Android OpenCL loader." >&2; exit 1; }
-bash "$LLAMA_DIR/scripts/build-opencl.sh"
+OPENCL_SCRIPT="$LLAMA_DIR/scripts/build-opencl.sh"
+grep -Fq -- '-DANDROID_ABI=$ABI' "$OPENCL_SCRIPT"
+sed 's/-DANDROID_ABI=$ABI/-DANDROID_ABI=$ABI -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON/' "$OPENCL_SCRIPT" > "$OPENCL_SCRIPT.fyne"
+mv "$OPENCL_SCRIPT.fyne" "$OPENCL_SCRIPT"
+bash "$OPENCL_SCRIPT"
 
 OPENCL_LOADER="$LLAMA_DIR/llama-kt/src/main/jniLibs/arm64-v8a/libOpenCL.so"
 if [ ! -s "$OPENCL_LOADER" ]; then
@@ -132,5 +172,9 @@ if [ ! -s "$OPENCL_LOADER" ]; then
   exit 1
 fi
 
+# Reject stale CMake object/dependency metadata referencing the old GGML headers.
+# These directories belong only to the generated third-party build.
+rm -rf "$LLAMA_DIR/llama-kt/.cxx" "$LLAMA_DIR/llama-kt/build/intermediates/cxx"
+printf '%s\n' "$NATIVE_STAMP" > "$STAMP"
 printf '\nllama.kt pinned at %s.\n' "$LLAMA_COMMIT"
 printf 'Next: install Android NDK 27.2.12479018 and JDK 21, sync Gradle, then build for arm64-v8a.\n'

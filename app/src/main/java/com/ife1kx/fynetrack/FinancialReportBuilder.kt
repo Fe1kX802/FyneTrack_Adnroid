@@ -12,11 +12,15 @@ data class FinancialReport(
     val attentionPoints: List<String>,
     val trends: List<String>,
     val recommendations: List<String>,
-    val conclusion: String
+    val conclusion: String,
+    val ruleFallbackCount: Int = 0
 )
 
 object FinancialReportBuilder {
-    fun makePrompt(context: Context, stats: ReportStatistics, currency: String): String {
+    // Legacy JSON prompt retained for backwards-compatible report tests.
+    @Deprecated("Use advisorPrompts for Qwen 0.6B")
+    fun makePrompt(context: Context, stats: ReportStatistics, currency: String, categoryLimit: Int = 6): String {
+        require(categoryLimit in 0..6)
         fun status(difference: Long) = when { difference < 0 -> "saving"; difference > 0 -> "over_limit"; else -> "on_plan" }
         fun categoryPayload(category: CategoryStats) = JSONObject().apply {
             put("name", category.category.title)
@@ -27,8 +31,8 @@ object FinancialReportBuilder {
             put("actual_count", category.actualCount)
             put("expected_count", category.expectedCount)
         }
-        val savings = JSONArray().apply { stats.savingsCategories.take(6).forEach { put(categoryPayload(it)) } }
-        val over = JSONArray().apply { stats.overLimitCategories.take(6).forEach { put(categoryPayload(it)) } }
+        val savings = JSONArray().apply { stats.savingsCategories.take(categoryLimit).forEach { put(categoryPayload(it)) } }
+        val over = JSONArray().apply { stats.overLimitCategories.take(categoryLimit).forEach { put(categoryPayload(it)) } }
         val progress = JSONObject().apply {
             put("is_partial_month", stats.isPartialMonth)
             put("days_elapsed", stats.daysElapsed)
@@ -69,6 +73,79 @@ object FinancialReportBuilder {
         """.trimIndent()
     }
 
+    // Qwen3-0.6B is deliberately asked for one sentence at a time instead
+    // of making a fragile generated JSON schema the source of report data.
+    fun advisorPrompts(stats: ReportStatistics, currency: String): List<String> {
+        val advice = stats.overLimitCategories.take(3).map { category ->
+            // Keep the category as data; strip control characters and bound
+            // its length before it reaches the model.
+            val name = category.category.title.filterNot { it.isISOControl() }.take(100)
+            val unit = if (currency == "RUB") "рублей" else currency
+            "$name: план затрат ${majorUnits(category.expected)} $unit, факт ${majorUnits(category.actual)} $unit. Перерасход ${majorUnits(category.difference)} $unit. " +
+                "Напиши один конкретный совет, как сократить затраты на ${name.lowercase()} без дополнительных покупок. " +
+                "Не предлагай увеличивать бюджет. Ответ: только одно короткое предложение на русском языке."
+        }
+        val period = if (stats.isPartialMonth) "Месяц ещё не завершён." else "Месяц завершён."
+        val status = when {
+            stats.difference > 0 -> "Общий план затрат превышен."
+            stats.difference < 0 -> "Факт ниже общего плана затрат."
+            else -> "Факт соответствует общему плану."
+        }
+        val priority = stats.overLimitCategories.firstOrNull()?.category?.title?.take(100)?.let {
+            "Приоритет контроля: ${JSONObject.quote(it)}."
+        } ?: "Категорий с перерасходом нет."
+        val condition = if (stats.isPartialMonth) "Начни словами «Оценка предварительная»." else "Не называй оценку предварительной."
+        return advice + "$period $status $priority Напиши одно нейтральное итоговое предложение по-русски. $condition Не называй цифры, не прогнозируй, не предлагай дополнительных затрат."
+    }
+
+    private fun safeSentence(raw: String): String? {
+        val value = raw.trim().removePrefix("Совет:").removePrefix("Итог:").trim().trim('"')
+        if (value.isBlank() || value.length > 350 || value.any { it.isDigit() } ||
+            value.contains('{') || value.contains('}') || value.contains('\n') || value.contains("http", true)) return null
+        val lower = value.lowercase()
+        // This is a conservative guard, not a claim that free-text AI is
+        // infallible. Invalid suggestions fall back to transparent app rules.
+        val prohibited = listOf("увелич", "повыси", "повышен", "поднять бюджет", "расширить бюджет",
+            "расходовать эконом", "потратить", "купить", "купите", "приобрести", "приобретите",
+            "заказать", "закажите", "взять кредит", "оформить подписку", "ремонт", "улучш", "обнов", "модерниз", "удовлетворен", "удовлетворён")
+        if (prohibited.any(lower::contains)) return null
+        return value
+    }
+
+    fun advisorReport(outputs: List<String>, stats: ReportStatistics, currency: String): FinancialReport {
+        val categories = stats.overLimitCategories.take(3)
+        require(outputs.size == categories.size + 1)
+        var fallbackCount = 0
+        val recommendations = categories.mapIndexed { index, category ->
+            val sentence = safeSentence(outputs[index]) ?: run {
+                fallbackCount++
+                "Проверьте остаток лимита перед следующим расходом; необязательные затраты по возможности отложите. (правило приложения)"
+            }
+            "${category.category.title}: $sentence"
+        }
+        var conclusion = safeSentence(outputs.last())
+        if (!stats.isPartialMonth && conclusion?.contains("предваритель", ignoreCase = true) == true) conclusion = null
+        if (stats.difference > 0L && conclusion?.let {
+                val lower = it.lowercase()
+                listOf("соответствует плану", "план соблюд", "лимит соблюд", "ниже плана", "экономия", "перерасхода нет").any(lower::contains)
+            } == true) conclusion = null
+        if (stats.difference < 0L && conclusion?.let {
+                val lower = it.lowercase()
+                listOf("общий план превышен", "общий план затрат превышен", "общий лимит превышен").any(lower::contains)
+            } == true) conclusion = null
+        if (conclusion == null) {
+            fallbackCount++
+            conclusion = categories.firstOrNull()?.let {
+                "Главный приоритет — контроль затрат в категории «${it.category.title}»."
+            } ?: "По имеющимся данным дополнительных мер не требуется; следите за своим планом."
+            conclusion += " (правило приложения)"
+        }
+        if (stats.isPartialMonth && !conclusion.contains("предваритель", ignoreCase = true)) {
+            conclusion = "Оценка предварительная. $conclusion"
+        }
+        return composeReport(recommendations, conclusion, stats, currency, fallbackCount)
+    }
+
     fun validate(raw: String, stats: ReportStatistics, currency: String): FinancialReport {
         val cleaned = raw.replace("```json", "", ignoreCase = true)
             .replace("```", "")
@@ -89,6 +166,10 @@ object FinancialReportBuilder {
         if (conclusion.isBlank()) {
             throw IllegalStateException("Qwen не сформировала итоговое заключение. Повторите создание отчёта.")
         }
+        return composeReport(recommendations, conclusion.trim().take(1200), stats, currency)
+    }
+
+    private fun composeReport(recommendations: List<String>, conclusion: String, stats: ReportStatistics, currency: String, fallbackCount: Int = 0): FinancialReport {
         val positive = stats.savingsCategories.take(6).map { category ->
             "В категории «${category.category.title}» план составлял ${MoneyFormatter.format(category.expected, currency)}, фактические расходы — ${MoneyFormatter.format(category.actual, currency)}. Экономия составила ${MoneyFormatter.format(safeAbs(category.difference), currency)}."
         }
@@ -106,7 +187,8 @@ object FinancialReportBuilder {
             attentionPoints = attention,
             trends = trends,
             recommendations = recommendations,
-            conclusion = conclusion.trim().take(1200)
+            conclusion = conclusion.trim().take(1200),
+            ruleFallbackCount = fallbackCount
         )
     }
 

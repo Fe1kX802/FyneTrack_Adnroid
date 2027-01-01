@@ -22,3 +22,8 @@ app/release/
 
 # Optional native inference sources
 libs/llama.kt/
+
+# Local emulator smoke artifacts
+smoke-results/
+__pycache__/
+*.pyc

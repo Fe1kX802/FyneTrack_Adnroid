@@ -1,0 +1,9 @@
+FyneTrack uses the following native components in the Qwen variant.
+llama.kt: https://github.com/tensai-app/llama.kt (Apache-2.0), pinned d3c306d60007a714d820cb50c76086bc07aec055.
+llama.rn: https://github.com/mybigday/llama.rn (MIT), pinned 27783c86cea93ac534fba303d9be5cf335d2e945.
+llama.cpp: https://github.com/ggml-org/llama.cpp (MIT), pinned 8642541b255bfb5dc39cd351a178be09013a55d6.
+OpenCL-ICD-Loader: https://github.com/KhronosGroup/OpenCL-ICD-Loader (Apache-2.0), pinned 18fdcd58286376124f938948aa8ed156079c1c16.
+OpenCL-Headers: https://github.com/KhronosGroup/OpenCL-Headers (Apache-2.0), pinned a98488062f50c77c3e2edaf9c4f8dca7c41781ec.
+The included native sources contain upstream patches and use the ARMv8-A baseline in FyneTrack.
+Qwen3-0.6B-GGUF Q8_0: https://huggingface.co/Qwen/Qwen3-0.6B-GGUF (Apache-2.0), downloaded separately at revision 23749fefcc72300e3a2ad315e1317431b06b590a.
+Corresponding license texts are included in this directory.

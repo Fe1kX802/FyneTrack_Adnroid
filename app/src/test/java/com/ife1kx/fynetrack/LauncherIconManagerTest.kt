@@ -5,6 +5,12 @@ import org.junit.Test
 
 class LauncherIconManagerTest {
     @Test
+    fun aliasUsesManifestNamespaceNotApplicationId() {
+        assertEquals("com.ife1kx.fynetrack.LauncherStable", LauncherIconManager.aliasClassName("Stable"))
+        assertEquals("com.ife1kx.fynetrack.LauncherLight", LauncherIconManager.aliasClassName("Light"))
+    }
+
+    @Test
     fun automaticModeFollowsSystemTheme() {
         assertEquals("Light", LauncherIconManager.resolveAlias(AppSettings(iconColorMode = IconColorMode.AUTOMATIC), false))
         assertEquals("Dark", LauncherIconManager.resolveAlias(AppSettings(iconColorMode = IconColorMode.AUTOMATIC), true))

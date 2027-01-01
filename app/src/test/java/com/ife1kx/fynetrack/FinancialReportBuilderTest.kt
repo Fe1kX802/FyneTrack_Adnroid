@@ -101,4 +101,50 @@ class FinancialReportBuilderTest {
         assertTrue(report.recommendations.isEmpty())
         assertEquals("Данных для дополнительных советов недостаточно.", report.conclusion)
     }
+
+    @Test
+    fun shortAdvisorPromptsExcludeUnderBudgetCategoriesAndUnsafeRepliesUseRules() {
+        val month = YearMonth.of(2026, 12)
+        val food = ExpenseCategory("food", "Продукты")
+        val transport = ExpenseCategory("transport", "Транспорт")
+        fun row(category: ExpenseCategory, amount: Long) = Expense(
+            title = "test", category = category, amountCents = amount,
+            nextPaymentDate = LocalDate.of(2026, 12, 1)
+        )
+        val stats = ReportStatistics.calculate(
+            listOf(row(food, 300_000), row(transport, 200_000)),
+            listOf(row(food, 240_000), row(transport, 310_000)),
+            month, today = LocalDate.of(2027, 1, 1)
+        )
+        val prompts = FinancialReportBuilder.advisorPrompts(stats, "RUB")
+        assertEquals(2, prompts.size)
+        assertTrue(prompts.first().contains("Транспорт"))
+        assertTrue(prompts.none { it.contains("Продукты") })
+        val good = FinancialReportBuilder.advisorReport(
+            listOf("Сравнивайте доступные маршруты.", "Главный приоритет — контроль транспорта."),
+            stats, "RUB"
+        )
+        assertEquals(0, good.ruleFallbackCount)
+        assertTrue(good.recommendations.single().contains("Сравнивайте"))
+        val unsafe = FinancialReportBuilder.advisorReport(
+            listOf("Улучшить транспортное состояние.", "Общий план затрат превышен, но приоритет контроля был удовлетворен."),
+            stats, "RUB"
+        )
+        assertEquals(2, unsafe.ruleFallbackCount)
+        assertTrue(unsafe.recommendations.single().contains("правило приложения"))
+        assertTrue(!unsafe.recommendations.single().contains("Увеличить"))
+        assertEquals(stats.deterministicSummary("RUB"), unsafe.summary)
+    }
+
+    @Test
+    fun noOverspendingHasNoAdviceAndPartialPeriodRemainsExplicit() {
+        val month = YearMonth.of(2027, 1)
+        val stats = ReportStatistics.calculate(emptyList(), emptyList(), month, today = LocalDate.of(2027, 1, 1))
+        assertEquals(1, FinancialReportBuilder.advisorPrompts(stats, "RUB").size)
+        val report = FinancialReportBuilder.advisorReport(
+            listOf("Пока недостаточно данных."), stats, "RUB"
+        )
+        assertTrue(report.recommendations.isEmpty())
+        assertTrue(report.conclusion.startsWith("Оценка предварительная."))
+    }
 }
