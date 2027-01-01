@@ -42,7 +42,10 @@ class VerifyReleaseTest(unittest.TestCase):
     def test_release_identity(self):
         valid = "package: name='ru.ife1kx.fynetrack' versionCode='23500' versionName='2.3.5'\nsdkVersion:'29'\n"
         verify.check_badging(valid, "qwen", 23500, "2.3.5")
-        for value in (valid + "application-debuggable\n", valid.replace("23500", "23501"), valid.replace("ru.ife1kx", "com.ife1kx")):
+        verify.check_badging(valid.replace("sdkVersion:", "minSdkVersion:"), "qwen", 23500, "2.3.5")
+        standard = valid.replace("sdkVersion:'29'", "minSdkVersion:'26'")
+        verify.check_badging(standard, "standard", 23500, "2.3.5")
+        for value in (valid + "application-debuggable\n", valid.replace("23500", "23501"), valid.replace("ru.ife1kx", "com.ife1kx"), valid.replace("'29'", "'26'"), valid + "minSdkVersion:'26'\n", valid.replace("sdkVersion:'29'\n", "")):
             with self.assertRaises(ValueError):
                 verify.check_badging(value, "qwen", 23500, "2.3.5")
 

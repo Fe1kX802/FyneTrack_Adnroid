@@ -58,7 +58,10 @@ def check_badging(badging, flavor, version_code, version_name):
     require(fields.get("versionCode") == str(version_code), f"Wrong versionCode: {fields}")
     require(fields.get("versionName") == version_name, f"Wrong versionName: {fields}")
     minimum = "29" if flavor == "qwen" else "26"
-    require(f"sdkVersion:'{minimum}'" in badging.splitlines(), "Wrong minSdk")
+    # Build Tools 36 use minSdkVersion; earlier aapt2 uses sdkVersion.
+    # Require exactly one value so conflicting declarations cannot pass.
+    sdk_values = re.findall(r"^(?:minSdkVersion|sdkVersion):'([^']+)'\s*$", badging, re.M)
+    require(sdk_values == [minimum], f"Wrong minSdk: expected {minimum}, got {sdk_values}")
     require(not any(line.strip() == "application-debuggable" for line in badging.splitlines()), "Debuggable APK is not a release")
 
 def normalize_digest(digest):
