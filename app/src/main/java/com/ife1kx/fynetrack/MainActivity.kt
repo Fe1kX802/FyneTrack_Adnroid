@@ -1141,6 +1141,7 @@ private fun ReportScreen(store: FyneStore, onBack: () -> Unit) {
                             ModelState.Verifying -> Text("Проверяю контрольную сумму…", fontSize = 12.sp)
                             ModelState.Ready -> {
                                 Text("Qwen установлена и готова к работе.", fontSize = 11.sp, color = Color(0xFF29956B))
+                                if (generatedReport != null) Text("Нейроотчёт готов.", fontSize = 12.sp, color = Color(0xFF29956B))
                                 Button(onClick = {
                                     scope.launch {
                                         generating = true; errorText = null; generatedReport = null

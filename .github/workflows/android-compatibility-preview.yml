@@ -120,6 +120,12 @@ jobs:
             fi
           done
 
+      - name: Verify release identity and 16 KiB native alignment
+        run: |
+          python3 -m unittest discover -s scripts -p test_verify_release_apk.py -v
+          python3 scripts/verify-release-apk.py --apk app/build/outputs/apk/standard/release/app-standard-release-unsigned.apk --flavor standard --build-tools "$ANDROID_HOME/build-tools/36.0.0" --version-code 23500 --version-name 2.3.5 --unsigned-candidate
+          python3 scripts/verify-release-apk.py --apk app/build/outputs/apk/qwen/release/app-qwen-release-unsigned.apk --flavor qwen --build-tools "$ANDROID_HOME/build-tools/36.0.0" --version-code 23500 --version-name 2.3.5 --unsigned-candidate
+
       - name: Prepare installable preview APKs
         run: |
           mkdir -p dist

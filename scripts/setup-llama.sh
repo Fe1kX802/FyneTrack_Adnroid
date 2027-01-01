@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LLAMA_DIR="$ROOT/libs/llama.kt"
 LLAMA_COMMIT="d3c306d60007a714d820cb50c76086bc07aec055"
+NATIVE_STAMP="$LLAMA_COMMIT:armv8-a:16k"
 
 command -v git >/dev/null 2>&1 || { echo "Git is required." >&2; exit 1; }
 command -v bash >/dev/null 2>&1 || { echo "Bash is required." >&2; exit 1; }
@@ -125,6 +126,10 @@ sed \
   -e 's/-march=armv8.2-a+dotprod/-march=armv8-a/' \
   "$NATIVE_CMAKE" > "$PATCHED_CMAKE"
 mv "$PATCHED_CMAKE" "$NATIVE_CMAKE"
+# The NDK r27 default can produce 4 KiB-aligned ELF segments. A 16 KiB
+# linker page also runs on older 4 KiB Android devices.
+grep -Fq 'target_link_options(llamakt PRIVATE' "$NATIVE_CMAKE"
+printf '\ntarget_link_options(llamakt PRIVATE -Wl,-z,max-page-size=16384)\n' >> "$NATIVE_CMAKE"
 if ! grep -Fq -- "-march=armv8-a" "$NATIVE_CMAKE" || grep -Fq -- "+dotprod" "$NATIVE_CMAKE"; then
   echo "llama.kt must use the ARMv8-A baseline for broad Redmi compatibility." >&2
   exit 1
@@ -155,7 +160,11 @@ echo "Verified generated GGML headers use the LM_GGML namespace."
 
 
 command -v cmake >/dev/null 2>&1 || { echo "CMake is required to build the Android OpenCL loader." >&2; exit 1; }
-bash "$LLAMA_DIR/scripts/build-opencl.sh"
+OPENCL_SCRIPT="$LLAMA_DIR/scripts/build-opencl.sh"
+grep -Fq -- '-DANDROID_ABI=$ABI' "$OPENCL_SCRIPT"
+sed 's/-DANDROID_ABI=$ABI/-DANDROID_ABI=$ABI -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON/' "$OPENCL_SCRIPT" > "$OPENCL_SCRIPT.fyne"
+mv "$OPENCL_SCRIPT.fyne" "$OPENCL_SCRIPT"
+bash "$OPENCL_SCRIPT"
 
 OPENCL_LOADER="$LLAMA_DIR/llama-kt/src/main/jniLibs/arm64-v8a/libOpenCL.so"
 if [ ! -s "$OPENCL_LOADER" ]; then
@@ -166,6 +175,6 @@ fi
 # Reject stale CMake object/dependency metadata referencing the old GGML headers.
 # These directories belong only to the generated third-party build.
 rm -rf "$LLAMA_DIR/llama-kt/.cxx" "$LLAMA_DIR/llama-kt/build/intermediates/cxx"
-printf '%s\n' "$LLAMA_COMMIT" > "$STAMP"
+printf '%s\n' "$NATIVE_STAMP" > "$STAMP"
 printf '\nllama.kt pinned at %s.\n' "$LLAMA_COMMIT"
 printf 'Next: install Android NDK 27.2.12479018 and JDK 21, sync Gradle, then build for arm64-v8a.\n'

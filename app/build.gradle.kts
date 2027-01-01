@@ -109,10 +109,10 @@ val llamaRoot = rootProject.file("libs/llama.kt")
 val qwenPin = "d3c306d60007a714d820cb50c76086bc07aec055"
 
 fun qwenNativeSourcesAreReady(): Boolean =
-    runCatching { File(llamaRoot, ".fynetrack-native-ready").readText().trim() == qwenPin }.getOrDefault(false) &&
+    runCatching { File(llamaRoot, ".fynetrack-native-ready").readText().trim() == "$qwenPin:armv8-a:16k" }.getOrDefault(false) &&
     File(llamaRoot, "llama-kt/src/main/jniLibs/arm64-v8a/libOpenCL.so").let { it.isFile && it.length() > 0 } &&
     File(qwenNativeCppDir, "CMakeLists.txt").let { path ->
-        path.isFile && runCatching { path.readText().contains("-march=armv8-a") && !path.readText().contains("+dotprod") }.getOrDefault(false)
+        path.isFile && runCatching { path.readText().contains("-march=armv8-a") && !path.readText().contains("+dotprod") && path.readText().contains("max-page-size=16384") }.getOrDefault(false)
     } &&
     qwenRequiredNativeSymbols.all { (fileName, symbols) ->
         val header = File(qwenNativeCppDir, fileName)

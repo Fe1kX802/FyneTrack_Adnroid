@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a real APK on a fresh, disposable Android emulator. Never clears real-device data."""
+"""Run a real APK on a fresh emulator or explicitly designated fresh ARM64 test device."""
 import argparse
 import os
 import re
@@ -13,9 +13,15 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--apk", required=True)
 parser.add_argument("--serial", required=True)
 parser.add_argument("--output", default="smoke-results")
+parser.add_argument("--qwen", action="store_true", help="Download and verify the actual model, then test offline inference")
+parser.add_argument("--fresh-physical-test-device", action="store_true", help="Allow a physical test phone with no existing FyneTrack data")
 args = parser.parse_args()
-if not args.serial.startswith("emulator-") or os.environ.get("FYNE_DISPOSABLE_EMULATOR") != "1":
-    raise SystemExit("Use a fresh emulator only; set FYNE_DISPOSABLE_EMULATOR=1 explicitly.")
+is_emulator = args.serial.startswith("emulator-")
+if is_emulator:
+    if os.environ.get("FYNE_DISPOSABLE_EMULATOR") != "1":
+        raise SystemExit("Set FYNE_DISPOSABLE_EMULATOR=1 for a fresh emulator.")
+elif not (args.qwen and args.fresh_physical_test_device):
+    raise SystemExit("Use a dedicated fresh test phone and --qwen --fresh-physical-test-device.")
 out = Path(args.output)
 out.mkdir(parents=True, exist_ok=True)
 adb = ["adb", "-s", args.serial]
@@ -87,7 +93,11 @@ def enter_field(index, value):
 try:
     # Fresh emulator: fail if the package is already installed. No pm clear or uninstall.
     assert f"package:{PACKAGE}" not in shell("pm", "list", "packages", PACKAGE).splitlines(), "Refusing to overwrite an existing installation"
-    command("logcat", "-c")
+    if args.qwen:
+        assert int(shell("getprop", "ro.build.version.sdk")) >= 29, "Qwen needs Android 10+"
+        assert "arm64-v8a" in shell("getprop", "ro.product.cpu.abilist").split(","), "Qwen needs ARM64"
+    if is_emulator:
+        command("logcat", "-c")
     print(command("install", args.apk, timeout=180), flush=True)
     shell("input", "keyevent", "82")
     initial = launch()
@@ -120,8 +130,42 @@ try:
     find(label("Пока нет реальных расходов"))
     screen("05-actual")
     print("PASS: APK install, launcher, expense creation, persistence, report, settings and mode switch", flush=True)
+    if args.qwen:
+        # Give Qwen a category with real overspending, not merely an empty report.
+        tap("Добавить расход")
+        find(label("Новый расход"))
+        enter_field(0, "987.65")
+        enter_field(1, "SmokeTestActual")
+        tap("Готово")
+        find(lambda node: "SmokeTestActual" in (node.get("text", "") + node.get("content-desc", "")))
+        tap("Отчёты")
+        tap_node(find(lambda node: "Нейроотчёт" in (node.get("text", "") + node.get("content-desc", ""))))
+        tap("Скачать модель · 639 МБ")
+        find(label("Qwen установлена и готова к работе."), timeout=1800)
+        screen("06-model-verified")
+        # No shell command modifies radios on a physical phone. The tester
+        # deliberately enables airplane mode and disables Wi-Fi themselves.
+        input("На тестовом устройстве включите авиарежим, отключите Wi-Fi и любое проводное подключение к интернету; затем Enter: ")
+        def offline():
+            return shell("settings", "get", "global", "airplane_mode_on") == "1" and shell("settings", "get", "global", "wifi_on") == "0"
+        assert offline(), "Airplane mode and disabled Wi-Fi are required"
+        shell("am", "force-stop", PACKAGE)
+        launch()
+        tap("Отчёты")
+        tap_node(find(lambda node: "Нейроотчёт" in (node.get("text", "") + node.get("content-desc", ""))))
+        find(label("Qwen установлена и готова к работе."), timeout=300)
+        tap("Сформировать нейроотчёт")
+        # This status appears only after actual JNI generation and report
+        # construction both return successfully (not just model ready).
+        find(label("Нейроотчёт готов."), timeout=900)
+        assert offline(), "Network state changed during generation"
+        screen("07-offline-qwen")
+        print("PASS: ARM64 Qwen model download, SHA-256 verification, offline cold launch and actual report generation", flush=True)
 finally:
-    logs = command("logcat", "-d", "-v", "threadtime", timeout=60)
-    (out / "logcat.txt").write_text(logs, encoding="utf-8")
-    if re.search(r"FATAL EXCEPTION[^\n]*\n(?:[^\n]*\n){0,5}[^\n]*Process: ru\.ife1kx\.fynetrack", logs):
-        raise AssertionError("Crash in FyneTrack; see logcat.txt")
+    if is_emulator:
+        logs = command("logcat", "-d", "-v", "threadtime", timeout=60)
+        (out / "logcat.txt").write_text(logs, encoding="utf-8")
+        if re.search(r"FATAL EXCEPTION[^\n]*\n(?:[^\n]*\n){0,5}[^\n]*Process: ru\.ife1kx\.fynetrack", logs):
+            raise AssertionError("Crash in FyneTrack; see logcat.txt")
+    else:
+        print("Physical test: no device-wide logs cleared or exported. Restore internet access manually.", flush=True)
