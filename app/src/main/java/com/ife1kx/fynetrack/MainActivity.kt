@@ -1150,14 +1150,11 @@ private fun ReportScreen(store: FyneStore, onBack: () -> Unit) {
                                             }
                                             DeveloperConsole.record("INFO", "Qwen", "Report inference started")
                                             val engine = LocalQwenEngine()
-                                            val raw = engine.generate(
+                                            val outputs = engine.generateBatch(
                                                 manager.localModelPath,
-                                                FinancialReportBuilder.makePrompt(context, stats, store.settings.currency),
-                                                listOf(3, 1, 0).map { limit ->
-                                                    FinancialReportBuilder.makePrompt(context, stats, store.settings.currency, limit)
-                                                }
+                                                FinancialReportBuilder.advisorPrompts(stats, store.settings.currency)
                                             )
-                                            generatedReport = FinancialReportBuilder.validate(raw, stats, store.settings.currency)
+                                            generatedReport = FinancialReportBuilder.advisorReport(outputs, stats, store.settings.currency)
                                             DeveloperConsole.record("INFO", "Qwen", "Report inference completed")
                                         } catch (e: CancellationException) {
                                             throw e
@@ -1200,6 +1197,9 @@ private fun ReportScreen(store: FyneStore, onBack: () -> Unit) {
                     }
                 }
                 generatedReport?.let { report ->
+                    if (report.ruleFallbackCount > 0) item {
+                        Text("Некоторые формулировки модели не прошли проверку. Они заменены правилами приложения и помечены в отчёте.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .65f))
+                    }
                     item { ReportTextSection("ОБЩАЯ КАРТИНА", report.summary, accent) }
                     item { ReportListSection("ГДЕ УДАЛОСЬ СЭКОНОМИТЬ", report.positiveChanges, accent, Color(0xFF319A71), "В переданных данных нет категорий, где фактические расходы ниже плана.") }
                     if (stats.overLimitCategories.isNotEmpty()) item { ReportListSection("ГДЕ ПРЕВЫШЕН ЛИМИТ", report.attentionPoints, accent, Color(0xFFD45C57), "В переданных данных не обнаружено категорий с перерасходом.") }

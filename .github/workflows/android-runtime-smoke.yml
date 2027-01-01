@@ -35,7 +35,7 @@ jobs:
           packages: platform-tools
       - name: Install SDK and API 35 emulator
         run: |
-          sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" "emulator" "system-images;android-35;google_apis;x86_64"
+          sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" "emulator" "system-images;android-35;default;x86_64"
           test -e /dev/kvm
           sudo chmod a+rw /dev/kvm
           "$ANDROID_HOME/emulator/emulator" -accel-check
@@ -50,12 +50,49 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$RUNNER_TEMP/fynetrack-smoke.apk"
       - name: Boot isolated emulator and test app
         run: |
-          echo no | avdmanager create avd -n fynetrack_smoke -k "system-images;android-35;google_apis;x86_64" --device pixel_6 --force
-          "$ANDROID_HOME/emulator/emulator" -avd fynetrack_smoke -port 5554 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -wipe-data > smoke-results/emulator.log 2>&1 &
+          # avdmanager may fail to load a device definitions XML despite a
+          # valid installed system image. Create the small AVD config explicitly.
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/fynetrack-avd"
+          mkdir -p "$ANDROID_AVD_HOME/fynetrack_smoke.avd"
+          cat > "$ANDROID_AVD_HOME/fynetrack_smoke.ini" <<EOF_AVD
+          avd.ini.encoding=UTF-8
+          path=$ANDROID_AVD_HOME/fynetrack_smoke.avd
+          target=android-35
+          EOF_AVD
+          cat > "$ANDROID_AVD_HOME/fynetrack_smoke.avd/config.ini" <<'EOF_CONFIG'
+          AvdId=fynetrack_smoke
+          avd.ini.displayname=FyneTrack smoke API35
+          abi.type=x86_64
+          hw.cpu.arch=x86_64
+          hw.cpu.ncore=2
+          hw.ramSize=2048
+          hw.lcd.width=1080
+          hw.lcd.height=1920
+          hw.lcd.density=420
+          hw.keyboard=yes
+          hw.mainKeys=no
+          hw.gpu.enabled=yes
+          hw.gpu.mode=swiftshader_indirect
+          image.sysdir.1=system-images/android-35/default/x86_64/
+          tag.id=default
+          tag.display=Default
+          disk.dataPartition.size=2G
+          PlayStore.enabled=false
+          showDeviceFrame=no
+          EOF_CONFIG
+          "$ANDROID_HOME/emulator/emulator" -avd fynetrack_smoke -port 5554 -no-window -no-audio -no-boot-anim -no-metrics -gpu swiftshader_indirect -no-snapshot -wipe-data > smoke-results/emulator.log 2>&1 &
           EMULATOR_PID=$!
           trap 'adb -s emulator-5554 emu kill || true; kill "$EMULATOR_PID" || true' EXIT
-          timeout 300 adb -s emulator-5554 wait-for-device
-          timeout 300 bash -c 'until [ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d "\r")" = "1" ]; do sleep 5; done'
+          adb start-server
+          for i in $(seq 1 90); do
+            if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then tail -80 smoke-results/emulator.log; exit 1; fi
+            if [ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; then break; fi
+            sleep 5
+          done
+          if [ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" != "1" ]; then
+            tail -80 smoke-results/emulator.log
+            exit 1
+          fi
           adb -s emulator-5554 shell settings put global window_animation_scale 0
           adb -s emulator-5554 shell settings put global transition_animation_scale 0
           adb -s emulator-5554 shell settings put global animator_duration_scale 0

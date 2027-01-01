@@ -278,7 +278,21 @@ class LocalQwenEngine {
         }
     }
 
-    suspend fun generate(modelPath: String, prompt: String, fallbackPrompts: List<String> = emptyList()): String = generationLock.withLock { ModelManager.modelLock.withLock { withContext(Dispatchers.IO) {
+    suspend fun generate(modelPath: String, prompt: String, fallbackPrompts: List<String> = emptyList()): String =
+        generateResponses(modelPath, listOf(listOf(prompt) + fallbackPrompts), OUTPUT_TOKENS).single()
+
+    // One loaded model, several small prompts. Qwen 0.6B follows short
+    // single-sentence requests much more reliably than a large JSON schema.
+    suspend fun generateBatch(modelPath: String, prompts: List<String>): List<String> {
+        require(prompts.isNotEmpty())
+        return generateResponses(modelPath, prompts.map { listOf(it) }, 128)
+    }
+
+    private suspend fun generateResponses(
+        modelPath: String,
+        promptGroups: List<List<String>>,
+        outputTokens: Int
+    ): List<String> = generationLock.withLock { ModelManager.modelLock.withLock { withContext(Dispatchers.IO) {
         val coroutine = currentCoroutineContext()
         coroutine.ensureActive()
         check(isSupportedDevice()) { "Локальный Qwen требует Android 10 или новее и устройство ARM64." }
@@ -309,57 +323,58 @@ class LocalQwenEngine {
             val tokenize = engineClass.methods.firstOrNull {
                 it.name == "tokenize" && it.parameterCount == 1 && it.parameterTypes[0] == String::class.java
             } ?: error("Несовместимая версия llama.kt: не найден tokenize")
-            // formatChat records the template for the following completion;
-            // the last successful formatting must correspond to the chosen prompt.
-            val formatted = (listOf(prompt) + fallbackPrompts).firstNotNullOfOrNull { candidate ->
-                coroutine.ensureActive()
-                val message = createChatMessage(messageClass, candidate)
-                val text = invokeReflectively(format, engine, listOf(message), false) as? String
-                    ?: error("Не удалось подготовить prompt")
-                val tokens = invokeReflectively(tokenize, engine, text) as? IntArray
-                    ?: error("Не удалось определить размер prompt")
-                text.takeIf { tokens.size <= maxPromptTokens() }
-            } ?: error("Отчёт слишком объёмный для локальной модели. Обычная статистика доступна.")
             val paramsClass = Class.forName("com.tensai.llamakt.SamplingParams", false, engineClass.classLoader)
             val paramsConstructor = paramsClass.constructors.firstOrNull { it.parameterCount == 10 }
                 ?: error("Несовместимая версия llama.kt: не найден SamplingParams")
             val params = paramsConstructor.newInstance(
-                OUTPUT_TOKENS, 0.25f, 40, 0.90f, 0.05f, emptyList<String>(), 0, 1.12f, 64, true
+                outputTokens, 0.1f, 40, 0.90f, 0.05f, emptyList<String>(), 0, 1.12f, 64, true
             )
 
             val callbackClass = Class.forName("com.tensai.llamakt.TokenCallback", false, engineClass.classLoader)
-            val output = StringBuilder()
             val interrupt = engineClass.methods.firstOrNull { it.name == "interrupt" && it.parameterCount == 0 }
                 ?: error("Несовместимая версия llama.kt: не найден interrupt")
-            val callback = java.lang.reflect.Proxy.newProxyInstance(
-                callbackClass.classLoader,
-                arrayOf(callbackClass)
-            ) { _, method, args ->
-                if (method.name == "onToken" && args?.isNotEmpty() == true) {
-                    if (coroutine.isActive) output.append(args[0]?.toString().orEmpty())
-                    else invokeReflectively(interrupt, engine)
-                }
-                null
-            }
             val completion = engineClass.methods.firstOrNull {
                 it.name == "completion" && it.parameterCount == 4
             } ?: error("Несовместимая версия llama.kt: не найден completion")
             val resetInterrupt = engineClass.methods.firstOrNull {
                 it.name == "resetInterrupt" && it.parameterCount == 0
             } ?: error("Несовместимая версия llama.kt: не найден resetInterrupt")
-            invokeReflectively(resetInterrupt, engine)
-            coroutine.ensureActive()
-            val sampledTokens = invokeReflectively(completion, engine, formatted, params, callback, null) as? Int
-                ?: error("Нативный движок вернул некорректный статус генерации")
-            coroutine.ensureActive()
-            check(sampledTokens > 0) {
-                "Qwen не смогла начать генерацию. Проверьте размер отчёта и свободную память."
-            }
-            check(sampledTokens < OUTPUT_TOKENS) {
-                "Qwen не завершила ответ в пределах лимита токенов. Повторите создание отчёта."
-            }
 
-            output.toString().trim().ifBlank { error("Модель не вернула текст отчёта") }
+            promptGroups.map { candidates ->
+                // formatChat records the template for the following completion;
+                // the last successful formatting must correspond to the chosen prompt.
+                val formatted = candidates.firstNotNullOfOrNull { candidate ->
+                    coroutine.ensureActive()
+                    val message = createChatMessage(messageClass, candidate)
+                    val text = invokeReflectively(format, engine, listOf(message), false) as? String
+                        ?: error("Не удалось подготовить prompt")
+                    val tokens = invokeReflectively(tokenize, engine, text) as? IntArray
+                        ?: error("Не удалось определить размер prompt")
+                    text.takeIf { tokens.size <= maxPromptTokens() }
+                } ?: error("Отчёт слишком объёмный для локальной модели. Обычная статистика доступна.")
+                val output = StringBuilder()
+                val callback = java.lang.reflect.Proxy.newProxyInstance(
+                    callbackClass.classLoader,
+                    arrayOf(callbackClass)
+                ) { _, method, args ->
+                    if (method.name == "onToken" && args?.isNotEmpty() == true) {
+                        if (coroutine.isActive) output.append(args[0]?.toString().orEmpty())
+                        else invokeReflectively(interrupt, engine)
+                    }
+                    null
+                }
+                invokeReflectively(resetInterrupt, engine)
+                coroutine.ensureActive()
+                val sampledTokens = invokeReflectively(completion, engine, formatted, params, callback, null) as? Int
+                    ?: error("Нативный движок вернул некорректный статус генерации")
+                coroutine.ensureActive()
+                if (sampledTokens <= 0) {
+                    error("Qwen не смогла начать генерацию. Проверьте свободную память.")
+                }
+                // A malformed or truncated sentence is transparently replaced
+                // by the report builder, not presented as successful AI text.
+                if (sampledTokens >= outputTokens) "" else output.toString().trim()
+            }
         } finally {
             if (loaded) {
                 engineClass.methods.firstOrNull { it.name == "free" && it.parameterCount == 0 }?.let { free ->
