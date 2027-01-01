@@ -26,6 +26,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -228,16 +229,16 @@ private fun FyneTrackApp(store: FyneStore, onRequestNotificationPermission: () -
 @Composable
 private fun PageHeader(title: String, accent: Color, onBack: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, accent, onBack)
+        GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, accent, "Назад", onBack)
         Text(title, Modifier.weight(1f).padding(horizontal = 14.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 1)
         Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { trailing?.invoke() }
     }
 }
 
 @Composable
-private fun GlassIconButton(icon: ImageVector, accent: Color, onClick: () -> Unit) {
+private fun GlassIconButton(icon: ImageVector, accent: Color, description: String? = null, onClick: () -> Unit) {
     GlassCard(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick), shape = CircleShape, tint = accent) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface) }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Icon(icon, contentDescription = description, tint = MaterialTheme.colorScheme.onSurface) }
     }
 }
 
@@ -320,7 +321,7 @@ private fun HomeScreen(
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = .88f)
                 )
                 Box(Modifier.align(Alignment.CenterEnd)) {
-                    GlassIconButton(Icons.Default.Add, accent, onAdd)
+                    GlassIconButton(Icons.Default.Add, accent, "Добавить расход", onAdd)
                 }
             }
             GlassCard(
@@ -726,6 +727,7 @@ private fun ChoicePill(text: String, selected: Boolean, accent: Color, modifier:
 @Composable
 private fun SettingsScreen(store: FyneStore, onBack: () -> Unit, onRequestNotificationPermission: () -> Unit, onDeveloperMode: () -> Unit) {
     val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
     val s = store.settings
     val dark = LocalFyneDark.current
     val accent = palette(s.gradientPreset).accent
@@ -734,6 +736,7 @@ private fun SettingsScreen(store: FyneStore, onBack: () -> Unit, onRequestNotifi
     var currencyExpanded by remember { mutableStateOf(false) }
     var iconInfo by remember { mutableStateOf(false) }
     var privacyLinkError by remember { mutableStateOf(false) }
+    var nativeLicenseText by remember { mutableStateOf<String?>(null) }
     fun update(transform: (AppSettings) -> AppSettings) = store.updateSettings(transform(store.settings))
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -851,6 +854,17 @@ private fun SettingsScreen(store: FyneStore, onBack: () -> Unit, onRequestNotifi
                         }) { Text("Политика конфиденциальности", color = accent) }
                     }
                     if (privacyLinkError) Text("Не удалось открыть ссылку.", fontSize = 11.sp, color = Color(0xFFD45C57))
+                    if (BuildConfig.FLAVOR == "qwen") {
+                        TextButton(onClick = {
+                            nativeLicenseText = runCatching {
+                                val files = context.assets.list("licenses").orEmpty().sorted()
+                                check(files.isNotEmpty())
+                                files.joinToString("\n\n") { name ->
+                                    "$name\n" + context.assets.open("licenses/$name").bufferedReader().use { it.readText() }
+                                }
+                            }.getOrElse { "Не удалось открыть лицензии компонентов." }
+                        }) { Text("Лицензии компонентов Qwen", color = accent) }
+                    }
                 }
             }
             item {
@@ -860,6 +874,14 @@ private fun SettingsScreen(store: FyneStore, onBack: () -> Unit, onRequestNotifi
                 }
             }
         }
+    }
+    nativeLicenseText?.let { licenses ->
+        AlertDialog(
+            onDismissRequest = { nativeLicenseText = null },
+            title = { Text("Лицензии компонентов") },
+            text = { Text(licenses, Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), fontSize = 11.sp) },
+            confirmButton = { TextButton(onClick = { nativeLicenseText = null }) { Text("Закрыть", color = accent) } }
+        )
     }
     if (categoryDialog) AlertDialog(onDismissRequest = { categoryDialog = false; newCategory = "" }, title = { Text("Новая категория") },
         text = { OutlinedTextField(value = newCategory, onValueChange = { newCategory = it }, label = { Text("Название") }, singleLine = true) },
